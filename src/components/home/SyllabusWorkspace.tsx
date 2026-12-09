@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { LockKeyhole, X } from "lucide-react";
 import {
   initialDocuments,
   type DocumentType,
@@ -32,7 +35,9 @@ function getFileType(fileName: string): DocumentType {
   return "PDF";
 }
 
-export default function SyllabusWorkspace() {
+export default function SyllabusWorkspace({ isAuthenticated }: { isAuthenticated: boolean }) {
+  const router = useRouter();
+  const [loginPromptOpen, setLoginPromptOpen] = useState(false);
   const [documents, setDocuments] = useState<StudyDocument[]>(initialDocuments);
   const [recentUploads, setRecentUploads] = useState<StudyDocument[]>([]);
   const [chatInput, setChatInput] = useState("");
@@ -55,8 +60,20 @@ export default function SyllabusWorkspace() {
   };
 
   const handleStartStudying = () => {
+    if (!isAuthenticated) {
+      setLoginPromptOpen(true);
+      return;
+    }
     scrollToSection("#chat");
     setTimeout(() => chatInputRef.current?.focus(), 450);
+  };
+
+  const handleUploadRequest = () => {
+    if (!isAuthenticated) {
+      setLoginPromptOpen(true);
+      return;
+    }
+    scrollToSection("#upload");
   };
 
   const handleFilesAdded = (files: File[]) => {
@@ -146,11 +163,19 @@ export default function SyllabusWorkspace() {
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
-      <Navbar onStartStudying={handleStartStudying} />
+      <Navbar
+        isAuthenticated={isAuthenticated}
+        onStartStudying={handleStartStudying}
+        onSignOut={async () => {
+          await fetch("/api/auth/logout", { method: "POST" });
+          router.replace("/login");
+          router.refresh();
+        }}
+      />
 
       <main className="flex-1">
         <Hero
-          onUploadClick={() => scrollToSection("#upload")}
+          onUploadClick={handleUploadRequest}
           onExploreClick={() => scrollToSection("#about")}
           documentCount={documents.length}
         />
@@ -160,15 +185,17 @@ export default function SyllabusWorkspace() {
         <UploadSection
           onFilesAdded={handleFilesAdded}
           recentUploads={recentUploads}
+          isAuthenticated={isAuthenticated}
+          onRequestLogin={() => setLoginPromptOpen(true)}
         />
 
         <DocumentsSection
           documents={documents}
           onUploadScroll={() => scrollToSection("#upload")}
-          onAskAbout={handleAskAboutDocument}
+          onAskAbout={(doc) => isAuthenticated ? handleAskAboutDocument(doc) : setLoginPromptOpen(true)}
           onPreview={handlePreviewDocument}
-          onToggleStatus={handleToggleStatus}
-          onDelete={handleDeleteDocument}
+          onToggleStatus={(id) => isAuthenticated ? handleToggleStatus(id) : setLoginPromptOpen(true)}
+          onDelete={(id) => isAuthenticated ? handleDeleteDocument(id) : setLoginPromptOpen(true)}
         />
 
         <ChatSection
@@ -177,6 +204,8 @@ export default function SyllabusWorkspace() {
           onInputChange={setChatInput}
           chatInputRef={chatInputRef}
           onSelectSource={handleSelectSource}
+          isAuthenticated={isAuthenticated}
+          onRequestLogin={() => setLoginPromptOpen(true)}
         />
       </main>
 
@@ -187,6 +216,21 @@ export default function SyllabusWorkspace() {
         onClose={() => setPreviewItem(null)}
         onAskAbout={handleAskAboutDocument}
       />
+
+      {loginPromptOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 px-4 py-8 backdrop-blur-sm" onClick={() => setLoginPromptOpen(false)}>
+          <section role="dialog" aria-modal="true" aria-labelledby="login-prompt-title" onClick={(event) => event.stopPropagation()} className="relative w-full max-w-md rounded-3xl border border-slate-200 bg-white p-7 shadow-2xl sm:p-8">
+            <button type="button" aria-label="Close sign-in prompt" onClick={() => setLoginPromptOpen(false)} className="absolute right-4 top-4 cursor-pointer rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X className="h-4 w-4" /></button>
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600"><LockKeyhole className="h-5 w-5" /></div>
+            <h2 id="login-prompt-title" className="font-display text-xl font-bold text-slate-900">Sign in to start studying</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">You can explore the site and sample documents without an account. Sign in or create a free account to upload files, chat with the study assistant, and manage your library.</p>
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              <Link href="/login" className="inline-flex items-center justify-center rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Sign in</Link>
+              <Link href="/login?mode=register" className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:from-indigo-500 hover:to-blue-500">Create account</Link>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

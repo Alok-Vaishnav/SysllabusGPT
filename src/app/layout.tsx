@@ -14,9 +14,9 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "SyllabusGPT — Your AI-Powered University Study Assistant",
+  title: "SyllabusGPT — Your Personal Study Space",
   description:
-    "Upload your university syllabus, previous-year papers, and study notes. Ask questions, understand difficult topics, and find answers directly from your documents.",
+    "Organize study files, explore sample course answers, and keep source references and study history together in one workspace.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -7,6 +7,8 @@ import type { StudyDocument } from "@/data/mockDocuments";
 interface UploadSectionProps {
   onFilesAdded: (files: File[]) => void;
   recentUploads: StudyDocument[];
+  isAuthenticated: boolean;
+  onRequestLogin: () => void;
 }
 
 const supportedFormats = [
@@ -18,6 +20,8 @@ const supportedFormats = [
 export default function UploadSection({
   onFilesAdded,
   recentUploads,
+  isAuthenticated,
+  onRequestLogin,
 }: UploadSectionProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -26,6 +30,10 @@ export default function UploadSection({
   const processSelectedFiles = (fileList: FileList | null) => {
     const files = Array.from(fileList ?? []);
     if (!files.length) return;
+    if (!isAuthenticated) {
+      onRequestLogin();
+      return;
+    }
 
     const acceptedExtensions = ["pdf", "docx", "txt"];
     const validFiles = files.filter((file) => {
@@ -57,6 +65,10 @@ export default function UploadSection({
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragging(false);
+    if (!isAuthenticated) {
+      onRequestLogin();
+      return;
+    }
     processSelectedFiles(e.dataTransfer.files);
   };
 
@@ -88,6 +100,9 @@ export default function UploadSection({
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
+            onClick={(event) => {
+              if (!isAuthenticated && !(event.target instanceof HTMLButtonElement)) onRequestLogin();
+            }}
             className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-all duration-200 ${
               isDragging
                 ? "scale-[1.005] border-indigo-500 bg-indigo-50/70"
@@ -139,7 +154,10 @@ export default function UploadSection({
 
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => {
+                if (!isAuthenticated) onRequestLogin();
+                else fileInputRef.current?.click();
+              }}
               className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:from-indigo-500 hover:to-blue-500 hover:shadow-md"
             >
               <FolderOpen className="h-4 w-4" />

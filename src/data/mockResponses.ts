@@ -15,10 +15,11 @@ export interface ChatMessageItem {
 }
 
 export const suggestedQuestions: string[] = [
-  "Explain the OSI model.",
-  "What are the important topics in Unit 3?",
-  "Summarize this syllabus.",
-  "Find questions from previous-year papers about DBMS.",
+  "Explain the OSI model in simple language.",
+  "Summarize Unit 2 from my syllabus.",
+  "What are the important DBMS topics?",
+  "Find previous-year questions about normalization.",
+  "Explain deadlock with an example.",
 ];
 
 export const initialMessages: ChatMessageItem[] = [
@@ -175,3 +176,6 @@ export function getDemoResponse(
 
   return null;
 }
+
+// Keep older component imports working while the UI migrates to the demo name.
+export const getMockResponse = getDemoResponse;

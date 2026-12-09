@@ -1,10 +1,14 @@
 "use client";
 
 import { useState, type MouseEvent } from "react";
-import { GraduationCap, Menu, Sparkles, X } from "lucide-react";
+import Link from "next/link";
+import { GraduationCap, LogOut, Menu, Sparkles, X } from "lucide-react";
+import DatabaseStatus from "@/components/shared/DatabaseStatus";
 
 interface NavbarProps {
   onStartStudying: () => void;
+  onSignOut: () => void;
+  isAuthenticated: boolean;
 }
 
 const navLinks = [
@@ -13,7 +17,7 @@ const navLinks = [
   { label: "About", href: "#about" },
 ];
 
-export default function Navbar({ onStartStudying }: NavbarProps) {
+export default function Navbar({ onStartStudying, onSignOut, isAuthenticated }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleLinkClick = (
@@ -69,6 +73,14 @@ export default function Navbar({ onStartStudying }: NavbarProps) {
 
         {/* Desktop CTA */}
         <div className="hidden items-center gap-3 md:flex">
+          <DatabaseStatus />
+          {isAuthenticated ? (
+            <button type="button" onClick={onSignOut} className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900">
+              <LogOut className="h-4 w-4" /> Sign out
+            </button>
+          ) : (
+            <Link href="/login" className="rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600 hover:text-indigo-700">Sign in</Link>
+          )}
           <button
             type="button"
             onClick={handleStartClick}
@@ -106,6 +118,13 @@ export default function Navbar({ onStartStudying }: NavbarProps) {
               </a>
             ))}
             <div className="pt-2">
+              {isAuthenticated ? (
+                <button type="button" onClick={() => { setMobileOpen(false); onSignOut(); }} className="mb-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700">
+                  <LogOut className="h-4 w-4" /> Sign out
+                </button>
+              ) : (
+                <Link href="/login" onClick={() => setMobileOpen(false)} className="mb-2 flex w-full items-center justify-center rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Sign in</Link>
+              )}
               <button
                 type="button"
                 onClick={handleStartClick}

@@ -25,6 +25,8 @@ interface ChatSectionProps {
   onInputChange: (val: string) => void;
   chatInputRef: RefObject<HTMLInputElement | null>;
   onSelectSource: (source: SourceReference) => void;
+  isAuthenticated: boolean;
+  onRequestLogin: () => void;
 }
 
 export default function ChatSection({
@@ -33,6 +35,8 @@ export default function ChatSection({
   onInputChange,
   chatInputRef,
   onSelectSource,
+  isAuthenticated,
+  onRequestLogin,
 }: ChatSectionProps) {
   const [messages, setMessages] = useState<ChatMessageItem[]>(initialMessages);
   const [isTyping, setIsTyping] = useState(false);
@@ -60,6 +64,10 @@ export default function ChatSection({
 
   const handleSend = (e: FormEvent) => {
     e.preventDefault();
+    if (!isAuthenticated) {
+      onRequestLogin();
+      return;
+    }
     const trimmed = inputValue.trim();
     if (!trimmed || isTyping) return;
 
@@ -97,11 +105,19 @@ export default function ChatSection({
   };
 
   const handleSuggestedClick = (question: string) => {
+    if (!isAuthenticated) {
+      onRequestLogin();
+      return;
+    }
     onInputChange(question);
     chatInputRef.current?.focus();
   };
 
   const handleResetChat = () => {
+    if (!isAuthenticated) {
+      onRequestLogin();
+      return;
+    }
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     setIsTyping(false);
     setMessages(initialMessages);
@@ -162,7 +178,7 @@ export default function ChatSection({
                   <button
                     key={mode}
                     type="button"
-                    onClick={() => setStudyMode(mode)}
+                    onClick={() => isAuthenticated ? setStudyMode(mode) : onRequestLogin()}
                     className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
                       studyMode === mode
                         ? "bg-white text-indigo-700 shadow-2xs"
@@ -248,6 +264,7 @@ export default function ChatSection({
                 ref={chatInputRef}
                 type="text"
                 readOnly
+                onClick={() => { if (!isAuthenticated) onRequestLogin(); }}
                 value={inputValue}
                 placeholder="Click a suggested question above to preview..."
                 aria-label="Selected demo question"
@@ -256,7 +273,7 @@ export default function ChatSection({
               {inputValue && (
                 <button
                   type="button"
-                  onClick={() => onInputChange("")}
+                  onClick={() => isAuthenticated ? onInputChange("") : onRequestLogin()}
                   className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
                   aria-label="Clear selected question"
                 >

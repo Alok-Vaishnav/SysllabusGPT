@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme=soft], [data-theme=soft] *));
+
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
@@ -74,4 +76,17 @@
 }
 .typing-dot-3 {
   animation: pulseDot 1.3s infinite ease-in-out 0.32s;
+}
+
+html[data-theme="soft"] body {
+  background-color: #eef1fa;
+}
+
+html[data-theme="soft"] .bg-white {
+  background-color: #fbfbff;
+}
+
+html[data-theme="soft"] .bg-slate-50,
+html[data-theme="soft"] .bg-\[\#f7f8fc\] {
+  background-color: #f1f3fb;
 }

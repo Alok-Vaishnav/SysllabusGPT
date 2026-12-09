@@ -1,5 +1,5 @@
 export type DocumentType = "PDF" | "DOCX" | "TXT";
-export type DocumentStatus = "Ready" | "Processing";
+export type DocumentStatus = "Ready" | "Processing" | "Failed";
 
 export interface StudyDocument {
   id: string;
@@ -73,5 +73,17 @@ export const initialDocuments: StudyDocument[] = [
     category: "Syllabus",
     excerpt:
       "Course Objectives: Understand layered network architecture, relational database normalization, CPU scheduling policies, and asymptotic complexity analysis across Units 1–5.",
+  },
+  {
+    id: "doc-6",
+    name: "DBMS Notes.pdf",
+    type: "PDF",
+    size: "2.1 MB",
+    uploadDate: "Dec 8, 2026",
+    status: "Ready",
+    pages: 36,
+    category: "Database Systems",
+    excerpt:
+      "Normalization reduces redundancy and update anomalies. Compare 1NF, 2NF, 3NF, and BCNF; a relation is in BCNF when every determinant is a candidate key.",
   },
 ];
