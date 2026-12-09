@@ -80,10 +80,10 @@ export default function ChatPage({
       <div className="grid min-h-[650px] overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm lg:grid-cols-[245px_minmax(0,1fr)]">
         <aside className="hidden border-r border-slate-100 bg-slate-50/65 p-4 lg:block">
           <div className="mb-3 flex items-center justify-between px-1">
-            <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+            <p className="text-xs font-bold tracking-wider text-slate-400 uppercase">
               Recent chats
             </p>
-            <span className="text-[10px] text-slate-400">
+            <span className="text-xs text-slate-400">
               {conversations.length}
             </span>
           </div>
@@ -98,14 +98,14 @@ export default function ChatPage({
                     : "text-slate-600 hover:bg-white"
                 }`}
               >
-                <span className="block truncate text-[11px] font-bold">
+                <span className="block truncate text-[13px] font-bold">
                   {conversation.title}
                 </span>
-                <span className="mt-1 block truncate text-[10px] text-slate-400">
+                <span className="mt-1 block truncate text-xs text-slate-400">
                   {conversation.messages.at(-1)?.content.replace(/\*\*/g, "") ??
                     "New conversation"}
                 </span>
-                <span className="mt-2 block text-[9px] text-slate-400">
+                <span className="mt-2 block text-xs text-slate-400">
                   {conversation.updatedAt}
                 </span>
               </button>
@@ -122,12 +122,12 @@ export default function ChatPage({
                 <p className="text-xs font-bold text-slate-800">
                   {activeConversation?.title ?? "New study conversation"}
                 </p>
-                <p className="mt-0.5 text-[10px] text-slate-400">
+                <p className="mt-0.5 text-xs text-slate-400">
                   Demo responses · not connected to a live AI model
                 </p>
               </div>
             </div>
-            <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[9px] font-bold text-violet-700">
+            <span className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-bold text-violet-700">
               SIMULATED
             </span>
           </div>
@@ -153,7 +153,7 @@ export default function ChatPage({
                           ? onSuggested(question)
                           : onRequireAuth()
                       }
-                      className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 text-[10px] font-semibold text-slate-600 hover:border-indigo-200 hover:text-indigo-700"
+                      className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:border-indigo-200 hover:text-indigo-700"
                     >
                       {question}
                     </button>
@@ -181,14 +181,14 @@ export default function ChatPage({
                       <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
                         <div className="mb-3 flex items-center justify-between">
                           <div className="flex items-center gap-2">
-                            <span className="text-[11px] font-bold text-slate-700">
+                            <span className="text-[13px] font-bold text-slate-700">
                               SyllabusGPT
                             </span>
-                            <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[8px] font-bold text-indigo-600">
+                            <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[13px] font-bold text-indigo-600">
                               SAMPLE
                             </span>
                           </div>
-                          <span className="text-[9px] text-slate-400">
+                          <span className="text-xs text-slate-400">
                             {message.createdAt}
                           </span>
                         </div>
@@ -204,7 +204,7 @@ export default function ChatPage({
                         />
                         {message.sources.length > 0 && (
                           <div className="mt-4 border-t border-slate-100 pt-3">
-                            <p className="mb-2 text-[9px] font-bold tracking-wider text-slate-400 uppercase">
+                            <p className="mb-2 text-xs font-bold tracking-wider text-slate-400 uppercase">
                               Sources · sample references
                             </p>
                             <div className="flex flex-wrap gap-2">
@@ -212,7 +212,7 @@ export default function ChatPage({
                                 <button
                                   key={`${source.documentName}-${source.page}-${sourceIndex}`}
                                   onClick={() => onSource(source)}
-                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-indigo-100 bg-indigo-50/50 px-2.5 py-1.5 text-[9px] font-semibold text-indigo-700 hover:bg-indigo-50"
+                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-indigo-100 bg-indigo-50/50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
                                 >
                                   <FileText className="h-3 w-3" />
                                   {source.documentName} · p.{source.page}
@@ -224,7 +224,7 @@ export default function ChatPage({
                         <div className="mt-4 flex items-center gap-1 border-t border-slate-100 pt-2">
                           <button
                             onClick={() => onCopy(message.content)}
-                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[9px] font-semibold text-slate-400 hover:bg-slate-50 hover:text-indigo-600"
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-400 hover:bg-slate-50 hover:text-indigo-600"
                           >
                             <Copy className="h-3.5 w-3.5" />
                             Copy answer
@@ -241,7 +241,7 @@ export default function ChatPage({
                                 activeConversation?.id ?? "",
                               )
                             }
-                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[9px] font-semibold text-slate-400 hover:bg-slate-50 hover:text-indigo-600"
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-400 hover:bg-slate-50 hover:text-indigo-600"
                           >
                             <Bookmark className="h-3.5 w-3.5" />
                             Save answer
@@ -277,7 +277,7 @@ export default function ChatPage({
               </div>
             ))}
             {sending && (
-              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-[10px] text-slate-500">
+              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
                 <span className="typing-dot-1 h-2 w-2 rounded-full bg-indigo-500" />
                 <span className="typing-dot-2 h-2 w-2 rounded-full bg-indigo-500" />
                 <span className="typing-dot-3 h-2 w-2 rounded-full bg-indigo-500" />
@@ -296,7 +296,7 @@ export default function ChatPage({
                       ? onSuggested(question)
                       : onRequireAuth()
                   }
-                  className="cursor-pointer rounded-lg border border-slate-200 px-2.5 py-1.5 text-[9px] font-medium text-slate-500 hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700"
+                  className="cursor-pointer rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700"
                 >
                   {question}
                 </button>
@@ -329,7 +329,7 @@ export default function ChatPage({
                 <span className="hidden sm:inline">Send</span>
               </button>
             </form>
-            <p className="mt-2 text-center text-[9px] text-slate-400">
+            <p className="mt-2 text-center text-xs text-slate-400">
               Sample answers are simulated for this frontend preview. No real AI
               or RAG connection is active.
             </p>

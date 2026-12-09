@@ -22,45 +22,6 @@ export const suggestedQuestions: string[] = [
   "Explain deadlock with an example.",
 ];
 
-export const initialMessages: ChatMessageItem[] = [
-  {
-    id: "msg-welcome",
-    role: "assistant",
-    timestamp: "Demo",
-    content:
-      "Hi! I'm **SyllabusGPT** (Demo Preview). Live AI chat is disabled in this frontend-only preview—select any **Suggested Question** below and click **Send** to preview predefined answers with verified page citations.",
-    sources: [],
-  },
-  {
-    id: "msg-sample-user",
-    role: "user",
-    timestamp: "Demo",
-    content: "Explain the OSI model.",
-    sources: [],
-  },
-  {
-    id: "msg-sample-ai",
-    role: "assistant",
-    timestamp: "Demo",
-    content:
-      "The **OSI (Open Systems Interconnection) model** is a 7-layer conceptual framework that standardizes how data travels across a network:\n\n• **1. Physical Layer:** Transmits raw bit streams over physical media (cables, signals, voltages).\n• **2. Data Link Layer:** Handles framing, MAC addressing, and error detection (Switches, Ethernet).\n• **3. Network Layer:** Manages logical IP addressing and packet routing across networks (Routers).\n• **4. Transport Layer:** Ensures reliable end-to-end delivery, flow control, and segmentation (TCP/UDP).\n• **5. Session Layer:** Establishes, maintains, and terminates communication sessions.\n• **6. Presentation Layer:** Translates, encrypts, and compresses data formats (TLS/ASCII).\n• **7. Application Layer:** Provides network services directly to end-user applications (HTTP, DNS, SMTP).\n\n**Exam tip:** Previous-year papers frequently ask for a comparison between **TCP/IP (4 layers)** and **OSI (7 layers)** along with protocol examples for each layer.",
-    sources: [
-      {
-        documentName: "Computer Networks.pdf",
-        page: 12,
-        snippet:
-          "Figure 2.4 illustrates encapsulation from Layer 7 down to Layer 1, noting that Transport adds segment headers while Network adds IP packet headers.",
-      },
-      {
-        documentName: "Previous Year Question Paper.pdf",
-        page: 4,
-        snippet:
-          "Q3(a): Draw the 7-layer OSI reference model and state two protocols operating at the Network and Transport layers (8 Marks).",
-      },
-    ],
-  },
-];
-
 const demoResponsesByQuestion: Record<
   string,
   { content: string; sources: SourceReference[] }
@@ -177,5 +138,3 @@ export function getDemoResponse(
   return null;
 }
 
-// Keep older component imports working while the UI migrates to the demo name.
-export const getMockResponse = getDemoResponse;

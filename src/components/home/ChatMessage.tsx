@@ -58,7 +58,7 @@ export default function ChatMessage({
       <div className="animate-fade-slide flex justify-end gap-3">
         <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-3 text-sm leading-relaxed text-white shadow-sm shadow-indigo-500/20 sm:max-w-xl">
           <p>{message.content}</p>
-          <p className="mt-1.5 text-right text-[10px] font-medium text-indigo-100/80">
+          <p className="mt-1.5 text-right text-xs font-medium text-indigo-100/80">
             {message.timestamp}
           </p>
         </div>
@@ -78,7 +78,7 @@ export default function ChatMessage({
       <div className="max-w-[90%] flex-1 rounded-2xl rounded-tl-sm border border-slate-200/90 bg-white p-4 shadow-2xs sm:max-w-2xl sm:p-5">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-xs font-bold text-indigo-700">SyllabusGPT</span>
-          <span className="text-[11px] text-slate-400">
+          <span className="text-[13px] text-slate-400">
             {message.timestamp}
           </span>
         </div>

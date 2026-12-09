@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
   ArrowRight, Bookmark, BookOpenCheck, Check, FileText,
-  GraduationCap, MessageSquareText, Search, ShieldCheck, Sparkles, Upload,
+  GraduationCap, MessageSquareText, Search, ShieldCheck, Sparkles, Upload, Clock3, Link2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -10,12 +10,15 @@ const features = [
   { icon: MessageSquareText, title: "Ask about your material", text: "Explore clear sample explanations linked to pages in your course documents." },
   { icon: Bookmark, title: "Keep useful answers", text: "Save helpful explanations and return to the conversation when you need them." },
   { icon: Search, title: "Find a topic quickly", text: "Search document names and sample passages instead of digging through folders." },
+  { icon: Link2, title: "See source references", text: "Review the sample document and page behind each explanation." },
+  { icon: Clock3, title: "Return to study history", text: "Pick up earlier conversations and revisit useful study sessions." },
 ];
 
 const steps = [
   { number: "01", title: "Add your materials", text: "Choose PDFs, DOCX notes, or a plain text syllabus." },
-  { number: "02", title: "Ask a focused question", text: "Ask about a course concept, a unit, or a past paper." },
-  { number: "03", title: "Follow the sources", text: "Review the sample answer and open its cited document page." },
+  { number: "02", title: "Organize your library", text: "Keep each course's files together and easy to find." },
+  { number: "03", title: "Ask a focused question", text: "Ask about a course concept, a unit, or a past paper." },
+  { number: "04", title: "Follow the sources", text: "Review the sample answer and open its cited document page." },
 ];
 
 const demoNavigation: { icon: LucideIcon; label: string; active: boolean }[] = [
@@ -40,9 +43,11 @@ export default function LandingPage() {
           <span className="font-display text-lg font-extrabold tracking-tight">Syllabus<span className="text-indigo-600">GPT</span></span>
         </Link>
         <nav className="hidden items-center gap-7 md:flex" aria-label="Main navigation">
+          <a href="#home" className="text-xs font-semibold text-slate-500 transition hover:text-indigo-700">Home</a>
           <a href="#features" className="text-xs font-semibold text-slate-500 transition hover:text-indigo-700">Features</a>
           <a href="#how-it-works" className="text-xs font-semibold text-slate-500 transition hover:text-indigo-700">How it works</a>
           <a href="#demo-dashboard" className="text-xs font-semibold text-slate-500 transition hover:text-indigo-700">Dashboard preview</a>
+          <a href="#about" className="text-xs font-semibold text-slate-500 transition hover:text-indigo-700">About</a>
         </nav>
         <div className="flex items-center gap-2">
           <Link href="/login" className="hidden rounded-xl px-3 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50 sm:inline-flex">Sign in</Link>
@@ -52,13 +57,13 @@ export default function LandingPage() {
     </header>
 
     <main>
-      <section className="relative overflow-hidden bg-dot-grid">
+      <section id="home" className="relative scroll-mt-24 overflow-hidden bg-dot-grid">
         <div aria-hidden="true" className="pointer-events-none absolute -top-48 left-[55%] h-[520px] w-[760px] -translate-x-1/2 rounded-full bg-gradient-to-br from-violet-200/50 via-indigo-100/60 to-sky-100/60 blur-3xl" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 pb-20 pt-16 sm:px-6 sm:pb-24 sm:pt-20 lg:grid-cols-[1fr_.95fr] lg:gap-16 lg:px-8 lg:py-24">
           <div className="max-w-2xl">
             <span className="inline-flex items-center gap-2 rounded-full border border-indigo-100 bg-white/85 px-3 py-1.5 text-[10px] font-bold text-indigo-700 shadow-sm"><Sparkles className="h-3.5 w-3.5" /> A calmer way to study from your own materials</span>
-            <h1 className="mt-6 font-display text-[42px] font-extrabold leading-[1.08] tracking-[-0.04em] text-slate-950 sm:text-5xl lg:text-[62px]">Your documents.<br /><span className="bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 bg-clip-text text-transparent">Clearer answers.</span></h1>
-            <p className="mt-5 max-w-xl text-sm leading-7 text-slate-600 sm:text-base">SyllabusGPT gives students one place to organize study files, explore course topics, and keep useful explanations connected to their sources.</p>
+            <h1 className="mt-6 font-display text-[42px] font-extrabold leading-[1.08] tracking-[-0.04em] text-slate-950 sm:text-5xl lg:text-[58px]">Your Study Materials.<br /><span className="bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 bg-clip-text text-transparent">One Intelligent Study Space.</span></h1>
+            <p className="mt-5 max-w-xl text-sm leading-7 text-slate-600 sm:text-base">Bring your syllabus, notes and previous-year papers together. Explore your documents, understand difficult concepts and make studying easier with your personal AI study assistant.</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link href="/login" className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-indigo-600/20 transition hover:-translate-y-0.5 hover:bg-indigo-700">Sign in to try it <ArrowRight className="h-4 w-4" /></Link>
               <a href="#features" className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3.5 text-sm font-bold text-slate-700 transition hover:border-indigo-200 hover:text-indigo-700">Explore features</a>
@@ -89,7 +94,7 @@ export default function LandingPage() {
       <section id="demo-dashboard" className="scroll-mt-24 bg-gradient-to-b from-indigo-50/50 to-[#fafaff] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
-            <p className="text-[10px] font-bold tracking-[.18em] text-indigo-600 uppercase">A look inside</p>
+            <p className="text-[10px] font-bold tracking-[.18em] text-indigo-600 uppercase">Dashboard Preview – Demo Data</p>
             <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">A dashboard built around your documents</h2>
             <p className="mt-3 text-sm leading-6 text-slate-500">Preview how your files, questions, study history, and saved answers come together. This is sample data; your own dashboard appears after sign-in.</p>
           </div>
@@ -111,10 +116,10 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section id="how-it-works" className="scroll-mt-24 py-16 sm:py-20"><div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-[10px] font-bold tracking-[.18em] text-indigo-600 uppercase">A simple study loop</p><h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-slate-900">From file to understanding</h2></div><Link href="/login" className="inline-flex w-fit items-center gap-2 text-xs font-bold text-indigo-600 hover:text-indigo-800">Explore the workspace <ArrowRight className="h-3.5 w-3.5" /></Link></div><div className="mt-8 grid gap-4 md:grid-cols-3">{steps.map((step, index) => <div key={step.number} className="relative rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><span className="font-display text-xs font-extrabold tracking-widest text-indigo-500">{step.number}</span><h3 className="mt-3 font-display text-sm font-bold text-slate-800">{step.title}</h3><p className="mt-2 text-xs leading-5 text-slate-500">{step.text}</p>{index < steps.length - 1 && <ArrowRight className="absolute right-5 top-6 hidden h-4 w-4 text-slate-300 md:block" />}</div>)}</div></div></section>
+      <section id="how-it-works" className="scroll-mt-24 py-16 sm:py-20"><div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-[10px] font-bold tracking-[.18em] text-indigo-600 uppercase">A simple study loop</p><h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-slate-900">From file to understanding</h2></div><Link href="/login" className="inline-flex w-fit items-center gap-2 text-xs font-bold text-indigo-600 hover:text-indigo-800">Explore the workspace <ArrowRight className="h-3.5 w-3.5" /></Link></div><div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{steps.map((step, index) => <div key={step.number} className="relative rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><span className="font-display text-xs font-extrabold tracking-widest text-indigo-500">{step.number}</span><h3 className="mt-3 font-display text-sm font-bold text-slate-800">{step.title}</h3><p className="mt-2 text-xs leading-5 text-slate-500">{step.text}</p>{index < steps.length - 1 && <ArrowRight className="absolute right-5 top-6 hidden h-4 w-4 text-slate-300 md:block" />}</div>)}</div></div></section>
 
-      <section className="px-4 pb-16 sm:px-6 sm:pb-20 lg:px-8"><div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 rounded-[28px] bg-gradient-to-r from-indigo-700 via-indigo-600 to-blue-600 p-7 text-white shadow-xl shadow-indigo-950/10 sm:flex-row sm:items-center sm:p-10"><div><p className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[9px] font-bold"><Sparkles className="h-3 w-3" /> READY WHEN YOU ARE</p><h2 className="mt-3 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">Make your next study session feel easier.</h2><p className="mt-2 max-w-xl text-xs leading-5 text-indigo-100">Explore the sample dashboard, then sign in to open your personal study space.</p></div><Link href="/login" className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-5 py-3 text-xs font-bold text-indigo-700 shadow-sm transition hover:-translate-y-0.5 hover:bg-indigo-50">Sign in to get started <ArrowRight className="h-4 w-4" /></Link></div></section>
+      <section id="about" className="scroll-mt-24 px-4 pb-16 sm:px-6 sm:pb-20 lg:px-8"><div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 rounded-[28px] bg-gradient-to-r from-indigo-700 via-indigo-600 to-blue-600 p-7 text-white shadow-xl shadow-indigo-950/10 sm:flex-row sm:items-center sm:p-10"><div><p className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[9px] font-bold"><Sparkles className="h-3 w-3" /> READY WHEN YOU ARE</p><h2 className="mt-3 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">Make Your Study Materials Work Smarter.</h2><p className="mt-2 max-w-xl text-xs leading-5 text-indigo-100">Explore the sample dashboard, then sign in to open your personal study space.</p></div><Link href="/login" className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-5 py-3 text-xs font-bold text-indigo-700 shadow-sm transition hover:-translate-y-0.5 hover:bg-indigo-50">Start Your Study Journey <ArrowRight className="h-4 w-4" /></Link></div></section>
     </main>
-    <footer className="border-t border-slate-200 bg-white"><div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-6 text-[10px] text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8"><span className="font-display font-bold text-slate-600">Syllabus<span className="text-indigo-600">GPT</span> · A focused space for curious students</span><span>Preview responses and document references are simulated in this demo.</span></div></footer>
+    <footer className="border-t border-slate-200 bg-white"><div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-7 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8"><span className="font-display font-bold text-slate-700">Syllabus<span className="text-indigo-600">GPT</span> · A focused space for curious students</span><nav className="flex flex-wrap gap-x-5 gap-y-2" aria-label="Footer"><a href="#about" className="hover:text-indigo-700">About</a><a href="#features" className="hover:text-indigo-700">Features</a><a href="mailto:hello@syllabusgpt.example" className="hover:text-indigo-700">Contact</a><a href="#privacy" className="hover:text-indigo-700">Privacy Policy</a><a href="#terms" className="hover:text-indigo-700">Terms of Service</a></nav><span className="text-[10px]">Preview responses and document references are simulated.</span></div></footer>
   </div>;
 }
