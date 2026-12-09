@@ -1,5 +1,5 @@
 export type DocumentType = "PDF" | "DOCX" | "TXT";
-export type DocumentStatus = "Ready" | "Processing" | "Failed";
+export type DocumentStatus = "Uploaded" | "Processing" | "Processed" | "Failed";
 
 export interface StudyDocument {
   id: string;
@@ -20,7 +20,7 @@ export const initialDocuments: StudyDocument[] = [
     type: "PDF",
     size: "3.4 MB",
     uploadDate: "Dec 4, 2026",
-    status: "Ready",
+    status: "Processed",
     pages: 48,
     category: "Lecture Notes",
     excerpt:
@@ -32,7 +32,7 @@ export const initialDocuments: StudyDocument[] = [
     type: "PDF",
     size: "2.8 MB",
     uploadDate: "Dec 5, 2026",
-    status: "Ready",
+    status: "Processed",
     pages: 64,
     category: "Course Material",
     excerpt:
@@ -44,7 +44,7 @@ export const initialDocuments: StudyDocument[] = [
     type: "DOCX",
     size: "1.2 MB",
     uploadDate: "Dec 6, 2026",
-    status: "Ready",
+    status: "Processed",
     pages: 29,
     category: "Study Notes",
     excerpt:
@@ -56,7 +56,7 @@ export const initialDocuments: StudyDocument[] = [
     type: "PDF",
     size: "1.9 MB",
     uploadDate: "Dec 7, 2026",
-    status: "Ready",
+    status: "Processed",
     pages: 12,
     category: "Exam Archive",
     excerpt:
@@ -80,7 +80,7 @@ export const initialDocuments: StudyDocument[] = [
     type: "PDF",
     size: "2.1 MB",
     uploadDate: "Dec 8, 2026",
-    status: "Ready",
+    status: "Processed",
     pages: 36,
     category: "Database Systems",
     excerpt:

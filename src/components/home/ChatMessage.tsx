@@ -1,6 +1,7 @@
 "use client";
 
 import { Sparkles, User } from "lucide-react";
+import type { ReactNode } from "react";
 import type { ChatMessageItem, SourceReference } from "@/data/mockResponses";
 import Sources from "./Sources";
 
@@ -10,7 +11,7 @@ interface ChatMessageProps {
 }
 
 function formatInlineBold(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return parts.map((part, i) => {
     if (part.startsWith("**") && part.endsWith("**")) {
       return (
@@ -19,32 +20,100 @@ function formatInlineBold(text: string) {
         </strong>
       );
     }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return (
+        <code key={i} className="rounded bg-violet-50 px-1.5 py-0.5 font-mono text-[0.9em] text-violet-800">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
     return <span key={i}>{part}</span>;
   });
 }
 
 function FormattedContent({ content }: { content: string }) {
   const lines = content.split("\n");
+  const blocks: ReactNode[] = [];
+  let codeLines: string[] = [];
+  let inCodeBlock = false;
 
-  return (
-    <div className="space-y-2 text-sm leading-relaxed text-slate-700">
-      {lines.map((line, index) => {
-        const trimmed = line.trim();
-        if (!trimmed) return <div key={index} className="h-1" />;
+  lines.forEach((line, index) => {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("```")) {
+      if (inCodeBlock) {
+        blocks.push(
+          <pre key={`code-${index}`} className="overflow-x-auto rounded-xl bg-[#24105B] p-4 text-xs leading-5 text-violet-50">
+            <code>{codeLines.join("\n")}</code>
+          </pre>,
+        );
+        codeLines = [];
+      }
+      inCodeBlock = !inCodeBlock;
+      return;
+    }
+    if (inCodeBlock) {
+      codeLines.push(line);
+      return;
+    }
+    if (!trimmed) {
+      blocks.push(<div key={`space-${index}`} className="h-1" />);
+      return;
+    }
 
-        if (trimmed.startsWith("• ")) {
-          return (
-            <div key={index} className="flex items-start gap-2.5 pl-1">
-              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-500" />
-              <p className="flex-1">{formatInlineBold(trimmed.slice(2))}</p>
-            </div>
-          );
-        }
+    const heading = trimmed.match(/^#{1,3}\s+(.+)$/);
+    if (heading) {
+      blocks.push(
+        <h3 key={index} className="pt-1 font-display text-sm font-bold text-[#24105B]">
+          {formatInlineBold(heading[1])}
+        </h3>,
+      );
+      return;
+    }
 
-        return <p key={index}>{formatInlineBold(trimmed)}</p>;
-      })}
-    </div>
-  );
+    const numberedItem = trimmed.match(/^(\d+)\.\s+(.+)$/);
+    if (numberedItem) {
+      blocks.push(
+        <div key={index} className="flex items-start gap-2.5 pl-1">
+          <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-violet-50 text-[10px] font-bold text-violet-700">
+            {numberedItem[1]}
+          </span>
+          <p className="flex-1">{formatInlineBold(numberedItem[2])}</p>
+        </div>,
+      );
+      return;
+    }
+
+    if (trimmed.startsWith("• ") || trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+      blocks.push(
+        <div key={index} className="flex items-start gap-2.5 pl-1">
+          <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-violet-500" />
+          <p className="flex-1">{formatInlineBold(trimmed.slice(2))}</p>
+        </div>,
+      );
+      return;
+    }
+
+    if (/^\*\*Important\b/i.test(trimmed)) {
+      blocks.push(
+        <p key={index} className="rounded-lg border-l-2 border-violet-400 bg-violet-50/70 px-3 py-2 text-violet-950">
+          {formatInlineBold(trimmed)}
+        </p>,
+      );
+      return;
+    }
+
+    blocks.push(<p key={index}>{formatInlineBold(trimmed)}</p>);
+  });
+
+  if (codeLines.length > 0) {
+    blocks.push(
+      <pre key="code-end" className="overflow-x-auto rounded-xl bg-[#24105B] p-4 text-xs leading-5 text-violet-50">
+        <code>{codeLines.join("\n")}</code>
+      </pre>,
+    );
+  }
+
+  return <div className="space-y-2 text-sm leading-relaxed text-slate-700">{blocks}</div>;
 }
 
 export default function ChatMessage({

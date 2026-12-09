@@ -104,6 +104,36 @@ const demoResponsesByQuestion: Record<
       },
     ],
   },
+  "What are the important DBMS topics?": {
+    content:
+      "Here is a prepared DBMS revision list for this preview:\n\n• **Normalization:** Review functional dependencies, candidate keys, 3NF, and BCNF.\n• **Transactions:** Be ready to explain ACID properties and transaction states.\n• **Concurrency:** Practice conflict serializability and two-phase locking.\n• **Indexing:** Compare B-trees and B+ trees, especially for range queries.\n\nUse these as sample revision prompts, then verify details against your course material.",
+    sources: [
+      {
+        documentName: "DBMS Notes.pdf",
+        page: 8,
+        snippet:
+          "Normalization reduces redundancy and update anomalies. Compare 1NF, 2NF, 3NF, and BCNF; a relation is in BCNF when every determinant is a candidate key.",
+      },
+      {
+        documentName: "Previous Year Question Paper.pdf",
+        page: 7,
+        snippet:
+          "Identify candidate keys and check BCNF compliance using the supplied functional dependencies.",
+      },
+    ],
+  },
+  "Explain deadlock with an example.": {
+    content:
+      "A **deadlock** happens when a group of processes is stuck waiting for resources held by one another.\n\n1. Process A holds resource 1 and waits for resource 2.\n2. Process B holds resource 2 and waits for resource 1.\n3. Neither process can continue, so both remain blocked.\n\nThe classic conditions are mutual exclusion, hold and wait, no preemption, and circular wait. This is a prepared example, not an AI-generated analysis of your files.",
+    sources: [
+      {
+        documentName: "Operating Systems Notes.docx",
+        page: 12,
+        snippet:
+          "A deadlock situation can arise when mutual exclusion, hold and wait, no preemption, and circular wait all hold simultaneously.",
+      },
+    ],
+  },
 };
 
 export function getDemoResponse(
@@ -111,9 +141,15 @@ export function getDemoResponse(
   uploadedDocs: StudyDocument[] = []
 ): { content: string; sources: SourceReference[] } | null {
   const trimmed = query.trim();
+  const aliases: Record<string, string> = {
+    "Explain the OSI model in simple language.": "Explain the OSI model.",
+    "Summarize Unit 2 from my syllabus.": "Summarize this syllabus.",
+    "Find previous-year questions about normalization.": "Find questions from previous-year papers about DBMS.",
+  };
+  const lookup = aliases[trimmed] ?? trimmed;
 
-  if (demoResponsesByQuestion[trimmed]) {
-    return demoResponsesByQuestion[trimmed];
+  if (demoResponsesByQuestion[lookup]) {
+    return demoResponsesByQuestion[lookup];
   }
 
   // Handle predefined "Ask AI about this" action triggered from a document card

@@ -7,37 +7,159 @@ import {
   ArrowDownAZ, ArrowRight, Bell, BookOpenCheck,
   Bookmark, Check, ChevronDown, ChevronRight, Clock3, CloudUpload,
   FileCode2, FileSearch, FileSpreadsheet, FileText, FolderOpen,
-  GraduationCap, Grid2X2, History, LayoutDashboard, List, LockKeyhole, LogOut, Menu,
-  MessageCircle, MessageSquare, MessageSquareText, PanelLeftClose, PanelLeftOpen, UserRound,
+  GraduationCap, Grid2X2, History, List, LockKeyhole, LogOut, Menu,
+  MessageSquare, MessageSquareText, PanelLeftClose, PanelLeftOpen, UserRound,
   Pencil, Plus, Search, Send, Settings2, Sparkles, Star, Trash2, Upload,
   X, type LucideIcon,
 } from "lucide-react";
-import { type DocumentType, type StudyDocument } from "@/data/mockDocuments";
+import { initialDocuments, type DocumentType, type StudyDocument } from "@/data/mockDocuments";
 import ChatMessage from "@/components/home/ChatMessage";
-import { suggestedQuestions, type SourceReference } from "@/data/mockResponses";
+import { getDemoResponse, suggestedQuestions, type SourceReference } from "@/data/mockResponses";
 import type { WorkspaceUser } from "@/types/auth";
 import ChatPage from "@/components/home/chat/ChatPage";
 import type { Conversation, Message } from "@/components/home/chat/types";
 import { AppButton, PageHeading } from "@/components/home/shared/ui";
 import SourcePreviewModal, { type PreviewModalData } from "@/components/home/SourcePreviewModal";
 
-type PageId = "overview" | "documents" | "chat" | "search" | "saved" | "history" | "settings";
+type PageId = "overview" | "documents" | "chat" | "search" | "saved" | "history" | "profile" | "settings";
 type SavedAnswer = { id: string; question: string; answer: string; sources: SourceReference[]; savedAt: string; conversationId: string };
-type Preferences = { theme: "light" | "soft"; notifications: boolean; compactCards: boolean };
-type PersistedState = { documents: StudyDocument[]; conversations: Conversation[]; savedAnswers: SavedAnswer[]; recentSearches: string[]; preferences: Preferences };
+type Preferences = { theme: "light" | "soft"; notifications: boolean; compactCards: boolean; showCitations: boolean };
+type PersistedState = { documents: StudyDocument[]; conversations: Conversation[]; savedAnswers: SavedAnswer[]; recentSearches: string[]; preferences: Preferences; selectedDocumentIds: string[] };
 
 const STORAGE_KEY = "syllabusgpt-workspace-v1";
 const navigation: { id: PageId; label: string; icon: LucideIcon; section?: string }[] = [
-  { id: "overview", label: "My Study Space", icon: LayoutDashboard, section: "WORKSPACE" },
+  { id: "chat", label: "AI Chat", icon: MessageSquareText },
   { id: "documents", label: "My Documents", icon: FileText },
-  { id: "chat", label: "AI Study Chat", icon: MessageSquareText },
-  { id: "search", label: "Search & Explore", icon: Search, section: "YOUR STUDY" },
-  { id: "saved", label: "Saved Answers", icon: Bookmark },
   { id: "history", label: "Chat History", icon: History },
-  { id: "settings", label: "Settings", icon: Settings2, section: "PREFERENCES" },
+  { id: "profile", label: "Profile", icon: UserRound },
+  { id: "settings", label: "Settings", icon: Settings2 },
 ];
 
-const initialPreferences: Preferences = { theme: "light", notifications: true, compactCards: false };
+const initialPreferences: Preferences = { theme: "light", notifications: true, compactCards: false, showCitations: true };
+const initialConversations: Conversation[] = [
+  {
+    id: "sample-chat-osi",
+    title: "OSI layers & protocols",
+    updatedAt: "Just now",
+    messages: [
+      {
+        id: "sample-question-osi",
+        role: "user",
+        content: "Can you explain how the OSI model is organized?",
+        sources: [],
+        createdAt: "10:42 AM",
+      },
+      {
+        id: "sample-answer-osi",
+        role: "assistant",
+        content:
+          "### The OSI model at a glance\n\nThe **OSI model** describes network communication in seven layers, from physical signals to user-facing applications.\n\n1. **Lower layers:** Physical, Data Link, and Network move data across a network.\n2. **Transport:** TCP or UDP carries data between applications.\n3. **Upper layers:** Session, Presentation, and Application manage conversations, formatting, and network services.\n\n**Important:** Each layer has a distinct responsibility; this makes complex network communication easier to reason about.",
+        sources: [
+          {
+            documentName: "Computer Networks.pdf",
+            page: 12,
+            snippet:
+              "The OSI reference model separates network communication into seven layers, each with a defined role.",
+          },
+          {
+            documentName: "Previous Year Question Paper.pdf",
+            page: 4,
+            snippet:
+              "Compare the OSI architecture with the TCP/IP suite and describe the Data Link layer.",
+          },
+        ],
+        createdAt: "10:42 AM",
+      },
+    ],
+  },
+  {
+    id: "sample-chat-normalization",
+    title: "Normal forms in DBMS",
+    updatedAt: "Yesterday",
+    messages: [
+      {
+        id: "sample-question-normalization",
+        role: "user",
+        content: "What is the difference between 3NF and BCNF?",
+        sources: [],
+        createdAt: "Yesterday",
+      },
+      {
+        id: "sample-answer-normalization",
+        role: "assistant",
+        content:
+          "Both forms reduce redundancy. **BCNF is stricter than 3NF**: every determinant must be a candidate key in BCNF, while 3NF permits a dependency when its dependent attribute is prime.\n\n• Check functional dependencies first.\n• Identify candidate keys and prime attributes.\n• Verify whether each determinant is a superkey.",
+        sources: [
+          {
+            documentName: "DBMS Notes.pdf",
+            page: 8,
+            snippet:
+              "Compare 1NF, 2NF, 3NF, and BCNF; a relation is in BCNF when every determinant is a candidate key.",
+          },
+        ],
+        createdAt: "Yesterday",
+      },
+    ],
+  },
+  {
+    id: "sample-chat-deadlock",
+    title: "Deadlock prevention strategies",
+    updatedAt: "3 days ago",
+    messages: [
+      {
+        id: "sample-question-deadlock",
+        role: "user",
+        content: "How can an operating system prevent deadlock?",
+        sources: [],
+        createdAt: "3 days ago",
+      },
+      {
+        id: "sample-answer-deadlock",
+        role: "assistant",
+        content:
+          "A system can prevent deadlock by ensuring at least one of the four necessary conditions cannot hold. Common strategies include requesting resources in a fixed order, allowing preemption where safe, or avoiding hold-and-wait.",
+        sources: [
+          {
+            documentName: "Operating Systems Notes.docx",
+            page: 12,
+            snippet:
+              "A deadlock situation can arise when mutual exclusion, hold and wait, no preemption, and circular wait all hold simultaneously.",
+          },
+        ],
+        createdAt: "3 days ago",
+      },
+    ],
+  },
+  {
+    id: "sample-chat-graphs",
+    title: "Graph traversal revision",
+    updatedAt: "2 weeks ago",
+    messages: [
+      {
+        id: "sample-question-graphs",
+        role: "user",
+        content: "When should I use BFS instead of DFS?",
+        sources: [],
+        createdAt: "2 weeks ago",
+      },
+      {
+        id: "sample-answer-graphs",
+        role: "assistant",
+        content:
+          "**Breadth-first search (BFS)** explores neighbors level by level and finds shortest paths in unweighted graphs. **Depth-first search (DFS)** follows a branch deeply before backtracking and is useful for reachability and traversal tasks.",
+        sources: [
+          {
+            documentName: "Data Structures.pdf",
+            page: 34,
+            snippet:
+              "Graph traversals include breadth-first and depth-first exploration strategies.",
+          },
+        ],
+        createdAt: "2 weeks ago",
+      },
+    ],
+  },
+];
 
 function fileType(name: string): DocumentType {
   const ext = name.split(".").pop()?.toLowerCase();
@@ -89,15 +211,17 @@ function DocumentGlyph({ type, className = "h-5 w-5" }: { type: DocumentType; cl
 
 export default function DashboardApp({ user, isAuthenticated }: { user: WorkspaceUser | null; isAuthenticated: boolean }) {
   const { openUserProfile, signOut } = useClerk();
-  const [page, setPage] = useState<PageId>("overview");
+  const [page, setPage] = useState<PageId>("chat");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifyOpen, setNotifyOpen] = useState(false);
   const [loginPromptOpen, setLoginPromptOpen] = useState(false);
-  const [documents, setDocuments] = useState<StudyDocument[]>([]);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [activeConversationId, setActiveConversationId] = useState("");
+  const [documents, setDocuments] = useState<StudyDocument[]>(initialDocuments);
+  const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>(["doc-1", "doc-4", "doc-6"]);
+  const [contextDrawerOpen, setContextDrawerOpen] = useState(false);
+  const [conversations, setConversations] = useState<Conversation[]>(initialConversations);
+  const [activeConversationId, setActiveConversationId] = useState(initialConversations[0].id);
   const [savedAnswers, setSavedAnswers] = useState<SavedAnswer[]>([]);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [preferences, setPreferences] = useState<Preferences>(initialPreferences);
@@ -130,7 +254,9 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
         const raw = localStorage.getItem(userStorageKey);
         if (raw) {
           const saved = JSON.parse(raw) as Partial<PersistedState>;
-          if (Array.isArray(saved.documents)) setDocuments(saved.documents.filter((doc) => !/^doc-[1-6]$/.test(doc.id)));
+          if (Array.isArray(saved.documents)) setDocuments(saved.documents.filter((doc) => !/^doc-[1-6]$/.test(doc.id)).map((doc) => ({ ...doc, status: String(doc.status) === "Ready" ? "Processed" : doc.status })));
+          if (Array.isArray(saved.selectedDocumentIds)) setSelectedDocumentIds(saved.selectedDocumentIds);
+          else if (Array.isArray(saved.documents)) setSelectedDocumentIds(saved.documents.filter((doc) => doc.type === "PDF" && !/^doc-[1-6]$/.test(doc.id)).slice(0, 3).map((doc) => doc.id));
           if (Array.isArray(saved.conversations)) {
             const personalConversations = saved.conversations.filter((conversation) => conversation.id !== "conversation-welcome");
             setConversations(personalConversations);
@@ -151,9 +277,9 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
 
   useEffect(() => {
     if (!hydrated) return;
-    const data: PersistedState = { documents, conversations, savedAnswers, recentSearches, preferences };
+    const data: PersistedState = { documents, conversations, savedAnswers, recentSearches, preferences, selectedDocumentIds };
     localStorage.setItem(userStorageKey, JSON.stringify(data));
-  }, [hydrated, documents, conversations, savedAnswers, recentSearches, preferences, userStorageKey]);
+  }, [hydrated, documents, conversations, savedAnswers, recentSearches, preferences, selectedDocumentIds, userStorageKey]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = preferences.theme;
@@ -176,6 +302,7 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
   const choosePage = (nextPage: PageId) => {
     setPage(nextPage);
     setMobileNavOpen(false);
+    setContextDrawerOpen(false);
     setProfileOpen(false);
   };
 
@@ -191,9 +318,14 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
     const files = Array.from(fileList);
     if (!files.length) return;
     requireAuth(() => {
-      const accepted = files.filter((file) => ["pdf", "docx", "txt"].includes(file.name.split(".").pop()?.toLowerCase() ?? ""));
-      if (!accepted.length) { showToast("Choose a PDF, DOCX, or TXT file."); return; }
-      if (accepted.some((file) => file.size > 25 * 1024 * 1024)) { showToast("Each file must be 25 MB or smaller."); return; }
+      const supportedFiles = files.filter((file) => ["pdf", "docx", "txt"].includes(file.name.split(".").pop()?.toLowerCase() ?? ""));
+      const accepted = supportedFiles.filter((file) => file.size <= 25 * 1024 * 1024);
+      const skippedUnsupported = files.length - supportedFiles.length;
+      const skippedOversized = supportedFiles.length - accepted.length;
+      if (!accepted.length) {
+        showToast(skippedOversized ? "Files must be 25 MB or smaller." : "Choose a PDF, DOCX, or TXT file.");
+        return;
+      }
       const now = todayLabel();
       const incoming = accepted.map((file, index): StudyDocument => ({
         id: makeId(`upload${index}`), name: file.name, type: fileType(file.name), size: prettySize(file.size), uploadDate: now,
@@ -201,8 +333,11 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
         excerpt: `Preview record for ${file.name}. Real document extraction and AI indexing are not connected in this frontend demo.`,
       }));
       setDocuments((current) => [...incoming, ...current]);
-      showToast(`${incoming.length} file${incoming.length === 1 ? "" : "s"} added to your library.`);
-      setTimeout(() => setDocuments((current) => current.map((doc) => incoming.some((item) => item.id === doc.id) ? { ...doc, status: "Ready" } : doc)), 1400);
+      const skippedCount = skippedUnsupported + skippedOversized;
+      showToast(skippedCount
+        ? `${incoming.length} file${incoming.length === 1 ? "" : "s"} added; ${skippedCount} unsupported or oversized file${skippedCount === 1 ? " was" : "s were"} skipped.`
+        : `${incoming.length} file${incoming.length === 1 ? "" : "s"} added to your library.`);
+      setTimeout(() => setDocuments((current) => current.map((doc) => incoming.some((item) => item.id === doc.id) ? { ...doc, status: "Processed" } : doc)), 1400);
     });
   };
 
@@ -269,7 +404,16 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
           content: "Your question is saved in this chat. Live AI and document analysis are not connected yet, so I can’t answer from your files in this version.",
           sources: [],
         };
-        setConversations((current) => current.map((item) => item.id === conversationId ? { ...item, updatedAt: "Just now", messages: [...item.messages, answer] } : item));
+        const selectedDocuments = documents.filter((doc) => selectedDocumentIds.includes(doc.id));
+        const demoAnswer = getDemoResponse(question, selectedDocuments);
+        const response: Message = {
+          ...answer,
+          ...(demoAnswer ?? {
+            content: "This is a simulated response for the frontend preview, not an answer generated by a live AI model. Try one of the suggested questions to see a prepared example with sample source references.",
+          }),
+          sources: demoAnswer?.sources.filter((source) => selectedDocuments.some((doc) => doc.name === source.documentName)) ?? [],
+        };
+        setConversations((current) => current.map((item) => item.id === conversationId ? { ...item, updatedAt: "Just now", messages: [...item.messages, response] } : item));
         setSending(false);
       }, 700);
     });
@@ -324,6 +468,7 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
 
   const removeDocument = (doc: StudyDocument) => requireAuth(() => {
     setDocuments((current) => current.filter((item) => item.id !== doc.id));
+    setSelectedDocumentIds((current) => current.filter((id) => id !== doc.id));
     showToast(`${doc.name} removed from your library.`);
   });
 
@@ -338,10 +483,18 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
     requireAuth(() => { setSearchSubmitted(true); saveSearch(searchQuery); });
   };
 
-  const pageTitles: Record<PageId, string> = { overview: "My Study Space", documents: "My Documents", chat: "AI Study Chat", search: "Search & Explore", saved: "Saved Answers", history: "Chat History", settings: "Settings" };
-  const userInitials = user?.name?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "ST";
-  const questionsCount = conversations.reduce((total, conversation) => total + conversation.messages.filter((message) => message.role === "user").length, 0);
+  const clearCurrentConversation = () => {
+    if (!activeConversation) return;
+    setConversations((current) => current.map((conversation) => conversation.id === activeConversation.id ? { ...conversation, title: "New study conversation", updatedAt: "Just now", messages: [] } : conversation));
+    showToast("Current conversation cleared.");
+  };
 
+  const toggleDocumentSelection = (id: string) => {
+    setSelectedDocumentIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  };
+
+  const pageTitles: Record<PageId, string> = { overview: "My Study Space", documents: "My Documents", chat: "AI Study Chat", search: "Search & Explore", saved: "Saved Answers", history: "Chat History", profile: "Profile", settings: "Settings" };
+  const userInitials = user?.name?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "ST";
   const sideBar = <aside className={`flex h-full shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 ${collapsed ? "w-[76px]" : "w-[252px]"}`}>
     <div className={`flex h-[76px] items-center border-b border-slate-100 ${collapsed ? "justify-center px-3" : "gap-3 px-5"}`}>
       <Link href="/" aria-label="Back to SyllabusGPT home" className={`flex items-center ${collapsed ? "justify-center" : "gap-3"}`}>
@@ -354,18 +507,19 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
     <nav className={`flex-1 space-y-1 overflow-y-auto ${collapsed ? "px-2 py-4" : "px-3"}`} aria-label="Study workspace">
       {navigation.map((item) => <div key={item.id}>
         {item.section && !collapsed && <p className={`px-3 pb-2 text-xs font-bold tracking-[0.16em] text-slate-400 ${item.id === "overview" ? "pt-0" : "pt-6"}`}>{item.section}</p>}
-        <button title={collapsed ? item.label : undefined} onClick={() => choosePage(item.id)} className={`group flex w-full cursor-pointer items-center rounded-xl py-2.5 text-left text-[13px] font-semibold transition ${collapsed ? "justify-center px-2" : "gap-3 px-3"} ${page === item.id ? "bg-indigo-50 text-indigo-700" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>
-          <item.icon className={`h-[18px] w-[18px] shrink-0 ${page === item.id ? "text-indigo-600" : "text-slate-400 group-hover:text-slate-600"}`} />
+        <button title={collapsed ? item.label : undefined} aria-current={page === item.id ? "page" : undefined} onClick={() => choosePage(item.id)} className={`group flex w-full cursor-pointer items-center rounded-xl py-2.5 text-left text-[13px] font-semibold transition duration-200 ${collapsed ? "justify-center px-2" : "gap-3 px-3"} ${page === item.id ? "bg-gradient-to-r from-[#702DF2] to-[#8B45FF] text-white shadow-md shadow-violet-500/20" : "text-slate-500 hover:bg-violet-50 hover:text-violet-800"}`}>
+        <item.icon className={`h-[18px] w-[18px] shrink-0 ${page === item.id ? "text-white" : "text-slate-400 group-hover:text-violet-600"}`} />
           {!collapsed && <span>{item.label}</span>}
           {!collapsed && item.id === "saved" && savedAnswers.length > 0 && <span className="ml-auto rounded-md bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500">{savedAnswers.length}</span>}
         </button>
       </div>)}
     </nav>
-    {!collapsed && <div className="mx-3 mb-4 rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 to-blue-50 p-4">
-      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-indigo-600 shadow-sm"><Sparkles className="h-4 w-4" /></div>
-      <p className="mt-3 text-xs font-bold text-slate-800">Study smarter</p>
-      <p className="mt-1 text-[13px] leading-5 text-slate-500">Your materials and study sessions, all in one place.</p>
-      <button onClick={() => requireAuth(() => choosePage("chat"))} className="mt-3 inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-indigo-700">Ask a question <ArrowRight className="h-3.5 w-3.5" /></button>
+    {!collapsed && <div className="relative mx-3 mb-4 overflow-hidden rounded-2xl border border-violet-100 bg-gradient-to-br from-[#f7f1ff] via-white to-[#edf2ff] p-4">
+      <span aria-hidden="true" className="absolute -right-5 -top-5 h-20 w-20 rounded-full border-[10px] border-white/70" />
+      <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#702DF2] to-[#8B45FF] text-white shadow-md shadow-violet-500/20"><BookOpenCheck className="h-5 w-5" /></div>
+      <p className="relative mt-3 text-xs font-bold text-[#24105B]">A little progress adds up</p>
+      <p className="relative mt-1 text-[11px] leading-5 text-slate-500">Keep your notes close and turn questions into a study habit.</p>
+      <button onClick={() => requireAuth(() => choosePage("chat"))} className="relative mt-3 inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-violet-700 transition hover:gap-2">Start studying <ArrowRight className="h-3.5 w-3.5" /></button>
     </div>}
     <div className="border-t border-slate-100 p-3">
       <button onClick={() => setCollapsed((value) => !value)} className="hidden w-full cursor-pointer items-center justify-center gap-2 rounded-xl py-2 text-xs font-semibold text-slate-500 hover:bg-slate-50 lg:flex" title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
@@ -375,10 +529,10 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
     </div>
   </aside>;
 
-  return <div className="min-h-screen bg-[#f7f8fc] text-slate-900" data-theme={preferences.theme}>
+  return <div className="min-h-screen bg-[#F8F7FF] text-[#17152D]" data-theme={preferences.theme}>
     <input ref={fileInput} type="file" accept=".pdf,.docx,.txt" multiple className="hidden" onChange={(event) => { if (event.target.files) handleFiles(event.target.files); event.target.value = ""; }} />
     <div className="flex min-h-screen">
-      <div className="hidden lg:block">{sideBar}</div>
+      <div className="sticky top-0 hidden h-screen shrink-0 lg:block">{sideBar}</div>
       {mobileNavOpen && <div className="fixed inset-0 z-[80] bg-slate-950/30 lg:hidden" onClick={() => setMobileNavOpen(false)}><div className="h-full w-[280px] max-w-[85vw]" onClick={(event) => event.stopPropagation()}>{sideBar}</div></div>}
 
       <div className="min-w-0 flex-1">
@@ -416,12 +570,17 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
           </div>
         </header>
 
-        <main className="mx-auto max-w-[1440px] px-4 py-7 sm:px-6 sm:py-8 xl:px-9">
-          {page === "overview" && <OverviewPage userName={user?.name} documents={documents} conversations={conversations} activeConversation={activeConversation} messages={messages} chatInput={chatInput} isAuthenticated={isAuthenticated} sending={sending} questionsCount={questionsCount} savedCount={savedAnswers.length} onNavigate={choosePage} onUpload={() => requireAuth(() => fileInput.current?.click())} onDrop={handleDrop} onDragOver={(event) => { if (isAuthenticated) { event.preventDefault(); setFileDrag(true); } }} onDragLeave={() => setFileDrag(false)} fileDragging={fileDrag} onChatInput={setChatInput} onSend={sendMessage} onQuickAsk={(question) => requireAuth(() => { setChatInput(question); setTimeout(() => chatInputRef.current?.focus(), 0); })} onAskDocument={(doc) => requireAuth(() => { setChatInput(`Summarize the key exam topics from ${doc.name}.`); setTimeout(() => chatInputRef.current?.focus(), 0); })} onSource={openSource} onOpenDoc={(doc) => openPreview(doc)} onOpenChat={openChat} onRequireAuth={() => setLoginPromptOpen(true)} />}
+        <main className={`mx-auto ${page === "chat" ? "max-w-[1640px] px-3 py-4 sm:px-5 sm:py-5 xl:px-7" : "max-w-[1440px] px-4 py-7 sm:px-6 sm:py-8 xl:px-9"}`}>
+          {page === "overview" && <OverviewPage userName={user?.name} documents={documents} conversations={conversations} activeConversation={activeConversation} messages={messages} chatInput={chatInput} isAuthenticated={isAuthenticated} sending={sending} onNavigate={choosePage} onUpload={() => requireAuth(() => fileInput.current?.click())} onDrop={handleDrop} onDragOver={(event) => { if (isAuthenticated) { event.preventDefault(); setFileDrag(true); } }} onDragLeave={() => setFileDrag(false)} fileDragging={fileDrag} onChatInput={setChatInput} onSend={sendMessage} onQuickAsk={(question) => requireAuth(() => { setChatInput(question); setTimeout(() => chatInputRef.current?.focus(), 0); })} onAskDocument={(doc) => requireAuth(() => { setChatInput(`Summarize the key exam topics from ${doc.name}.`); setTimeout(() => chatInputRef.current?.focus(), 0); })} onSource={openSource} onOpenDoc={(doc) => openPreview(doc)} onOpenChat={openChat} onRequireAuth={() => setLoginPromptOpen(true)} />}
 
-          {page === "documents" && <DocumentsPage documents={filteredDocuments} allCount={documents.length} query={docQuery} onQuery={setDocQuery} activeType={docType} onType={setDocType} sort={docSort} onSort={setDocSort} view={docView} onView={setDocView} compact={preferences.compactCards} onUpload={() => requireAuth(() => fileInput.current?.click())} onDrop={handleDrop} onDragOver={(event) => { if (isAuthenticated) { event.preventDefault(); setFileDrag(true); } }} onDragLeave={() => setFileDrag(false)} dragging={fileDrag} onPreview={(doc) => openPreview(doc)} onAsk={(doc) => startChatWithQuestion(`Summarize the key exam topics from ${doc.name}.`)} onRename={renameFromCard} onDelete={removeDocument} onReset={() => { setDocQuery(""); setDocType("All"); }} />}
+          {page === "documents" && <DocumentsPage documents={filteredDocuments} query={docQuery} onQuery={setDocQuery} activeType={docType} onType={setDocType} sort={docSort} onSort={setDocSort} view={docView} onView={setDocView} compact={preferences.compactCards} onUpload={() => requireAuth(() => fileInput.current?.click())} onDrop={handleDrop} onDragOver={(event) => { if (isAuthenticated) { event.preventDefault(); setFileDrag(true); } }} onDragLeave={() => setFileDrag(false)} dragging={fileDrag} onPreview={(doc) => openPreview(doc)} onAsk={(doc) => startChatWithQuestion(`Summarize the key exam topics from ${doc.name}.`)} onRename={renameFromCard} onDelete={removeDocument} onReset={() => { setDocQuery(""); setDocType("All"); }} />}
 
-          {page === "chat" && <ChatPage conversations={conversations} activeConversation={activeConversation} messages={messages} input={chatInput} onInput={setChatInput} onSend={sendMessage} onNew={beginNewConversation} onChoose={setActiveConversationId} onSave={saveAnswer} onCopy={copyAnswer} onFeedback={setFeedback} onSource={openSource} onSuggested={startChatWithQuestion} sending={sending} inputRef={chatInputRef} isAuthenticated={isAuthenticated} onRequireAuth={() => setLoginPromptOpen(true)} />}
+          {page === "chat" && <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_302px]">
+            <ChatPage activeConversation={activeConversation} messages={messages} input={chatInput} onInput={setChatInput} onSend={sendMessage} onNew={beginNewConversation} onClear={clearCurrentConversation} onSave={saveAnswer} onCopy={copyAnswer} onFeedback={setFeedback} onSource={openSource} onSuggested={startChatWithQuestion} onToggleDocuments={() => setContextDrawerOpen(true)} selectedDocumentCount={selectedDocumentIds.length} showCitations={preferences.showCitations} sending={sending} inputRef={chatInputRef} isAuthenticated={isAuthenticated} onRequireAuth={() => setLoginPromptOpen(true)} />
+            <div className="sticky top-[96px] hidden max-h-[calc(100dvh-112px)] xl:block">
+              <DocumentContextPanel documents={documents} conversations={conversations} selectedDocumentIds={selectedDocumentIds} onToggleDocument={toggleDocumentSelection} onUpload={() => requireAuth(() => fileInput.current?.click())} onOpenConversation={openChat} />
+            </div>
+          </div>}
 
           {page === "search" && <SearchPage query={searchQuery} onQuery={setSearchQuery} submitted={searchSubmitted} results={allSearchResults} recentSearches={recentSearches} onSearch={updateSearchResults} onRecent={(term) => { setSearchQuery(term); setSearchSubmitted(true); }} onPreview={(doc, pageNo, snippet) => openPreview(doc, pageNo, snippet)} />}
 
@@ -429,10 +588,19 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
 
           {page === "history" && <HistoryPage conversations={conversations} query={historyQuery} onQuery={setHistoryQuery} onOpen={openChat} onNew={beginNewConversation} onDelete={(id) => requireAuth(() => { setConversations((current) => current.filter((chat) => chat.id !== id)); if (activeConversationId === id) setActiveConversationId(conversations.find((chat) => chat.id !== id)?.id ?? ""); showToast("Conversation deleted."); })} />}
 
-          {page === "settings" && <SettingsPage user={user} preferences={preferences} onChange={(next) => requireAuth(() => setPreferences((current) => ({ ...current, ...next })))} onToast={showToast} />}
+          {page === "profile" && <ProfilePage user={user} initials={userInitials} onEdit={openUserProfile} onSignOut={handleSignOut} />}
+
+          {page === "settings" && <SettingsPage user={user} preferences={preferences} onChange={(next) => requireAuth(() => setPreferences((current) => ({ ...current, ...next })))} onToast={showToast} onSignOut={handleSignOut} onEditProfile={openUserProfile} />}
         </main>
       </div>
     </div>
+
+    {contextDrawerOpen && <div className="fixed inset-0 z-[90] bg-slate-950/35 backdrop-blur-[2px] xl:hidden" onClick={() => setContextDrawerOpen(false)}>
+      <aside className="ml-auto h-full w-[min(92vw,380px)] overflow-y-auto bg-[#fbfaff] p-3 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="mb-2 flex justify-end"><button type="button" aria-label="Close documents panel" onClick={() => setContextDrawerOpen(false)} className="rounded-lg p-2 text-slate-500 hover:bg-white"><X className="h-4 w-4" /></button></div>
+        <DocumentContextPanel documents={documents} conversations={conversations} selectedDocumentIds={selectedDocumentIds} onToggleDocument={toggleDocumentSelection} onUpload={() => requireAuth(() => fileInput.current?.click())} onOpenConversation={openChat} />
+      </aside>
+    </div>}
 
     {toast && <div role="status" className="fixed bottom-5 left-1/2 z-[150] flex -translate-x-1/2 items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xl"><Check className="h-4 w-4 text-emerald-400" />{toast}</div>}
     {preview && <SourcePreviewModal previewItem={preview} onClose={() => setPreview(null)} onAskAbout={(name) => { setPreview(null); startChatWithQuestion(`Summarize the key exam topics from ${name}.`); }} />}
@@ -442,7 +610,7 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
   </div>;
 }
 
-function OverviewPage({ userName, documents, conversations, activeConversation, messages, chatInput, isAuthenticated, sending, questionsCount, savedCount, onNavigate, onUpload, onDrop, onDragOver, onDragLeave, fileDragging, onChatInput, onSend, onQuickAsk, onAskDocument, onSource, onOpenDoc, onOpenChat, onRequireAuth }: { userName?: string; documents: StudyDocument[]; conversations: Conversation[]; activeConversation?: Conversation; messages: Message[]; chatInput: string; isAuthenticated: boolean; sending: boolean; questionsCount: number; savedCount: number; onNavigate: (page: PageId) => void; onUpload: () => void; onDrop: (event: DragEvent<HTMLDivElement>) => void; onDragOver: (event: DragEvent<HTMLDivElement>) => void; onDragLeave: () => void; fileDragging: boolean; onChatInput: (value: string) => void; onSend: (event: FormEvent) => void; onQuickAsk: (question: string) => void; onAskDocument: (doc: StudyDocument) => void; onSource: (source: SourceReference) => void; onOpenDoc: (doc: StudyDocument) => void; onOpenChat: (id: string) => void; onRequireAuth: () => void }) {
+function OverviewPage({ userName, documents, conversations, activeConversation, messages, chatInput, isAuthenticated, sending, onNavigate, onUpload, onDrop, onDragOver, onDragLeave, fileDragging, onChatInput, onSend, onQuickAsk, onAskDocument, onSource, onOpenDoc, onOpenChat, onRequireAuth }: { userName?: string; documents: StudyDocument[]; conversations: Conversation[]; activeConversation?: Conversation; messages: Message[]; chatInput: string; isAuthenticated: boolean; sending: boolean; onNavigate: (page: PageId) => void; onUpload: () => void; onDrop: (event: DragEvent<HTMLDivElement>) => void; onDragOver: (event: DragEvent<HTMLDivElement>) => void; onDragLeave: () => void; fileDragging: boolean; onChatInput: (value: string) => void; onSend: (event: FormEvent) => void; onQuickAsk: (question: string) => void; onAskDocument: (doc: StudyDocument) => void; onSource: (source: SourceReference) => void; onOpenDoc: (doc: StudyDocument) => void; onOpenChat: (id: string) => void; onRequireAuth: () => void }) {
   const recentDocs = documents.slice(0, 4);
   return <div className="animate-fade-slide">
     <div className="mb-7 flex flex-col justify-between gap-4 rounded-[26px] border border-indigo-100 bg-gradient-to-r from-white via-indigo-50/70 to-blue-50/80 p-6 shadow-sm sm:flex-row sm:items-center sm:p-8">
@@ -452,9 +620,6 @@ function OverviewPage({ userName, documents, conversations, activeConversation, 
 
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard icon={FileText} label="Study documents" value={documents.length.toString()} note="Across your study library" color="indigo" onClick={() => onNavigate("documents")} />
-      <StatCard icon={MessageCircle} label="Questions asked" value={questionsCount.toString()} note="In your study conversations" color="blue" onClick={() => onNavigate("history")} />
-      <StatCard icon={Bookmark} label="Saved answers" value={savedCount.toString()} note="Ready to revisit anytime" color="violet" onClick={() => onNavigate("saved")} />
-      <StatCard icon={Clock3} label="Recent activity" value={documents[0] ? friendlyDate(documents[0].uploadDate) : "—"} note={documents[0]?.name ?? "No study activity yet"} color="emerald" onClick={() => onNavigate("documents")} />
     </div>
 
     <IntegratedStudyPanel documents={documents} messages={messages} activeConversation={activeConversation} chatInput={chatInput} isAuthenticated={isAuthenticated} sending={sending} onUpload={onUpload} onDrop={onDrop} onDragOver={onDragOver} onDragLeave={onDragLeave} fileDragging={fileDragging} onChatInput={onChatInput} onSend={onSend} onQuickAsk={onQuickAsk} onAskDocument={onAskDocument} onSource={onSource} onOpenDoc={onOpenDoc} onNavigate={onNavigate} onOpenChat={() => onNavigate("chat")} onRequireAuth={onRequireAuth} />
@@ -521,13 +686,69 @@ function StatCard({ icon: Icon, label, value, note, color, onClick }: { icon: Lu
 }
 
 function StatusPill({ status }: { status: string }) {
-  const ready = status === "Ready";
-  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${ready ? "bg-emerald-50 text-emerald-700" : status === "Failed" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"}`}><span className={`h-1.5 w-1.5 rounded-full ${ready ? "bg-emerald-500" : status === "Failed" ? "bg-rose-500" : "animate-pulse bg-amber-500"}`} />{status}</span>;
+  const processed = status === "Processed" || status === "Ready";
+  const uploaded = status === "Uploaded";
+  const failed = status === "Failed";
+  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${processed ? "bg-emerald-50 text-emerald-700" : failed ? "bg-rose-50 text-rose-700" : uploaded ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-700"}`}><span className={`h-1.5 w-1.5 rounded-full ${processed ? "bg-emerald-500" : failed ? "bg-rose-500" : uploaded ? "bg-blue-500" : "animate-pulse bg-amber-500"}`} />{status === "Ready" ? "Processed" : status}</span>;
 }
 
-function DocumentsPage({ documents, allCount, query, onQuery, activeType, onType, sort, onSort, view, onView, compact, onUpload, onDrop, onDragOver, onDragLeave, dragging, onPreview, onAsk, onRename, onDelete, onReset }: { documents: StudyDocument[]; allCount: number; query: string; onQuery: (value: string) => void; activeType: "All" | DocumentType; onType: (value: "All" | DocumentType) => void; sort: string; onSort: (value: string) => void; view: "grid" | "list"; onView: (value: "grid" | "list") => void; compact: boolean; onUpload: () => void; onDrop: (event: DragEvent<HTMLDivElement>) => void; onDragOver: (event: DragEvent<HTMLDivElement>) => void; onDragLeave: () => void; dragging: boolean; onPreview: (doc: StudyDocument) => void; onAsk: (doc: StudyDocument) => void; onRename: (doc: StudyDocument) => void; onDelete: (doc: StudyDocument) => void; onReset: () => void }) {
-  return <div className="animate-fade-slide"><PageHeading eyebrow="YOUR LIBRARY" title="My Documents" subtitle={`${allCount} study ${allCount === 1 ? "document" : "documents"} · Browse your uploaded files and sample materials.`} action={<AppButton variant="primary" onClick={onUpload}><Plus className="h-4 w-4" /> Add documents</AppButton>} />
-    <div onDrop={onDrop} onDragOver={onDragOver} onDragLeave={onDragLeave} className={`mb-5 flex flex-col items-center justify-center rounded-2xl border border-dashed px-5 py-6 text-center transition sm:flex-row sm:gap-5 sm:text-left ${dragging ? "border-indigo-400 bg-indigo-50" : "border-indigo-200 bg-indigo-50/40"}`}>
+function DocumentContextPanel({ documents, conversations, selectedDocumentIds, onToggleDocument, onUpload, onOpenConversation }: { documents: StudyDocument[]; conversations: Conversation[]; selectedDocumentIds: string[]; onToggleDocument: (id: string) => void; onUpload: () => void; onOpenConversation: (id: string) => void }) {
+  const [query, setQuery] = useState("");
+  const pdfDocuments = documents.filter((doc) => doc.type === "PDF" && doc.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const recentConversations = conversations.slice(0, 3);
+
+  return <aside className="space-y-4">
+    <section className="overflow-hidden rounded-[20px] border border-violet-100 bg-white shadow-[0_10px_36px_-26px_rgba(54,34,120,.35)]">
+      <div className="flex items-start justify-between gap-3 border-b border-violet-50 px-4 py-4">
+        <div><h2 className="text-sm font-bold text-[#24105B]">Your documents</h2><p className="mt-1 text-xs text-slate-400">Choose PDFs for this study chat</p></div>
+        <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[10px] font-bold text-violet-700">{selectedDocumentIds.length} selected</span>
+      </div>
+      <div className="p-3.5">
+        <label className="relative block">
+          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search PDF documents" placeholder="Search documents" className="w-full rounded-xl border border-slate-200 bg-[#faf9ff] py-2.5 pl-9 pr-3 text-xs outline-none transition focus:border-violet-300 focus:bg-white" />
+        </label>
+        <div className="mt-2 max-h-[250px] space-y-1 overflow-y-auto pr-1">
+          {pdfDocuments.map((doc) => {
+            const checked = selectedDocumentIds.includes(doc.id);
+            return <label key={doc.id} className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 transition ${checked ? "border-violet-200 bg-violet-50/60" : "border-transparent hover:border-slate-100 hover:bg-slate-50"}`}>
+              <input type="checkbox" checked={checked} onChange={() => onToggleDocument(doc.id)} className="mt-1 h-4 w-4 shrink-0 accent-violet-600" />
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600"><FileText className="h-4 w-4" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[11px] font-semibold text-slate-700" title={doc.name}>{doc.name}</span>
+                <span className="mt-1 block text-[10px] text-slate-400">{doc.pages} pages · {doc.size}</span>
+              </span>
+            </label>;
+          })}
+          {pdfDocuments.length === 0 && <p className="px-2 py-5 text-center text-xs text-slate-400">No matching PDFs found.</p>}
+        </div>
+        <button type="button" onClick={onUpload} className="mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#702DF2] to-[#8B45FF] px-3 py-2.5 text-xs font-bold text-white shadow-sm shadow-violet-500/15 transition hover:-translate-y-0.5 hover:shadow-md">
+          <Upload className="h-3.5 w-3.5" /> Upload Documents
+        </button>
+        <p className="mt-2 text-center text-[10px] text-slate-400">Selections are saved in this browser.</p>
+      </div>
+    </section>
+
+    <section className="rounded-[20px] border border-violet-100 bg-white p-4 shadow-[0_10px_36px_-26px_rgba(54,34,120,.35)]">
+      <div className="flex items-center justify-between">
+        <div><h2 className="text-sm font-bold text-[#24105B]">Chat history</h2><p className="mt-1 text-xs text-slate-400">Pick up where you left off</p></div>
+        <History className="h-4 w-4 text-violet-500" />
+      </div>
+      <div className="mt-3 space-y-1">
+        {recentConversations.map((conversation) => <button key={conversation.id} type="button" onClick={() => onOpenConversation(conversation.id)} className="w-full cursor-pointer rounded-xl p-2.5 text-left transition hover:bg-violet-50/70">
+          <span className="block truncate text-[11px] font-semibold text-slate-700">{conversation.title}</span>
+          <span className="mt-1 block truncate text-[10px] text-slate-400">{conversation.messages.at(-1)?.content.replace(/\*\*/g, "") ?? "New conversation"} · {conversation.updatedAt}</span>
+        </button>)}
+        {recentConversations.length === 0 && <p className="rounded-xl bg-slate-50 px-3 py-4 text-center text-[11px] text-slate-400">Your recent chats will appear here.</p>}
+      </div>
+      <button type="button" onClick={() => conversations[0] && onOpenConversation(conversations[0].id)} disabled={!conversations.length} className="mt-2 w-full cursor-pointer rounded-lg py-2 text-xs font-bold text-violet-700 transition hover:bg-violet-50 disabled:cursor-default disabled:text-slate-300">View recent conversation</button>
+    </section>
+  </aside>;
+}
+
+function DocumentsPage({ documents, query, onQuery, activeType, onType, sort, onSort, view, onView, compact, onUpload, onDrop, onDragOver, onDragLeave, dragging, onPreview, onAsk, onRename, onDelete, onReset }: { documents: StudyDocument[]; query: string; onQuery: (value: string) => void; activeType: "All" | DocumentType; onType: (value: "All" | DocumentType) => void; sort: string; onSort: (value: string) => void; view: "grid" | "list"; onView: (value: "grid" | "list") => void; compact: boolean; onUpload: () => void; onDrop: (event: DragEvent<HTMLDivElement>) => void; onDragOver: (event: DragEvent<HTMLDivElement>) => void; onDragLeave: () => void; dragging: boolean; onPreview: (doc: StudyDocument) => void; onAsk: (doc: StudyDocument) => void; onRename: (doc: StudyDocument) => void; onDelete: (doc: StudyDocument) => void; onReset: () => void }) {
+  return <div className="animate-fade-slide"><PageHeading eyebrow="YOUR LIBRARY" title="My Documents" subtitle="Manage all your study materials in one place." action={<AppButton variant="primary" onClick={onUpload}><Plus className="h-4 w-4" /> Upload documents</AppButton>} />
+    <div onDrop={onDrop} onDragOver={onDragOver} onDragLeave={onDragLeave} className={`mb-5 flex flex-col items-center justify-center rounded-2xl border border-dashed px-5 py-6 text-center transition sm:flex-row sm:gap-5 sm:text-left ${dragging ? "border-violet-400 bg-violet-50" : "border-violet-200 bg-gradient-to-r from-violet-50/80 to-blue-50/70"}`}>
       <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-indigo-600 shadow-sm"><CloudUpload className="h-6 w-6" /></span><div className="mt-3 sm:mt-0 sm:flex-1"><p className="text-sm font-bold text-slate-800">Drop your study files here</p><p className="mt-1 text-xs text-slate-500">PDF, DOCX, and TXT · Up to 25 MB per file. Frontend preview only.</p></div><AppButton onClick={onUpload} className="mt-3 sm:mt-0"><FolderOpen className="h-4 w-4" /> Browse files</AppButton>
     </div>
     <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm md:flex-row md:items-center">
@@ -540,9 +761,10 @@ function DocumentsPage({ documents, allCount, query, onQuery, activeType, onType
 }
 
 function DocumentTile({ doc, list, compact, onPreview, onAsk, onRename, onDelete }: { doc: StudyDocument; list: boolean; compact: boolean; onPreview: () => void; onAsk: () => void; onRename: () => void; onDelete: () => void }) {
-  return <article className={`group rounded-2xl border border-slate-200/80 bg-white ${compact ? "p-3" : "p-4"} shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md ${list ? "flex flex-wrap items-center gap-4 sm:flex-nowrap" : ""}`}>
+  return <article className={`group rounded-2xl border border-slate-200/80 bg-white ${compact ? "p-3" : "p-4"} shadow-sm transition hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-md ${list ? "flex flex-wrap items-center gap-4 sm:flex-nowrap" : ""}`}>
     <div className="flex items-start gap-3"><DocumentGlyph type={doc.type} /><div className="min-w-0"><h3 className="truncate text-xs font-bold text-slate-800" title={doc.name}>{doc.name}</h3><p className="mt-1 truncate text-xs text-slate-400">{doc.category} <span className="mx-1">·</span> {doc.pages} pages</p></div></div>
     <div className={`mt-4 flex items-center justify-between border-t border-slate-100 pt-3 ${list ? "mt-0 flex-1 border-0 pt-0 sm:justify-end sm:gap-4" : ""}`}><div className="flex items-center gap-3"><StatusPill status={doc.status} /><span className="text-xs text-slate-400">{doc.size} · {friendlyDate(doc.uploadDate)}</span></div><div className="flex gap-1"><IconAction label="Preview" onClick={onPreview}><FileSearch className="h-4 w-4" /></IconAction><IconAction label="Ask AI" onClick={onAsk}><Sparkles className="h-4 w-4" /></IconAction><IconAction label="Rename" onClick={onRename}><Pencil className="h-4 w-4" /></IconAction><IconAction label="Delete" onClick={onDelete} danger><Trash2 className="h-4 w-4" /></IconAction></div></div>
+    {(doc.status === "Processing" || doc.status === "Uploaded") && <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-violet-100"><div className="upload-progress h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-400" /></div>}
     {!list && <p className="mt-3 line-clamp-2 text-[13px] leading-5 text-slate-500">{doc.excerpt}</p>}
   </article>;
 }
@@ -568,21 +790,97 @@ function SavedPage({ answers, onRemove, onOpen, onSource, onBrowse }: { answers:
 
 function HistoryPage({ conversations, query, onQuery, onOpen, onNew, onDelete }: { conversations: Conversation[]; query: string; onQuery: (value: string) => void; onOpen: (id: string) => void; onNew: () => void; onDelete: (id: string) => void }) {
   const filtered = conversations.filter((chat) => `${chat.title} ${chat.messages.at(-1)?.content ?? ""}`.toLowerCase().includes(query.toLowerCase()));
+  const groups = ["Today", "Yesterday", "Previous 7 Days", "Older"].map((label) => ({
+    label,
+    chats: filtered.filter((chat) => historyGroup(chat.updatedAt) === label),
+  })).filter((group) => group.chats.length > 0);
   return <div className="animate-fade-slide"><PageHeading eyebrow="YOUR STUDY ACTIVITY" title="Chat history" subtitle="Revisit a topic, continue the conversation, or clear out old chats." action={<AppButton onClick={onNew} variant="primary"><Plus className="h-4 w-4" /> New conversation</AppButton>} />
-    <label className="relative mb-5 block max-w-xl"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search conversations..." className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-xs outline-none focus:border-indigo-300" /></label>
-    {filtered.length ? <div className="space-y-3">{filtered.map((chat) => <article key={chat.id} className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:flex-row sm:items-center"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><MessageSquare className="h-4 w-4" /></span><button onClick={() => onOpen(chat.id)} className="min-w-0 flex-1 cursor-pointer text-left"><span className="block truncate text-xs font-bold text-slate-800">{chat.title}</span><span className="mt-1 block truncate text-xs text-slate-500">{chat.messages.at(-1)?.content.replace(/\*\*/g, "") ?? "No messages yet"}</span><span className="mt-1.5 block text-xs text-slate-400">Updated {chat.updatedAt} · {chat.messages.length} messages</span></button><div className="flex items-center gap-2"><AppButton onClick={() => onOpen(chat.id)}>Reopen</AppButton><IconAction label="Delete conversation" onClick={() => onDelete(chat.id)} danger><Trash2 className="h-4 w-4" /></IconAction></div></article>)}</div> : <EmptyState icon={History} title="No conversations found" text="Try a different search or start a new study chat." action="New conversation" onAction={onNew} />}
+    <label className="relative mb-6 block max-w-xl"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search conversations..." aria-label="Search conversations" className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm outline-none transition focus:border-violet-300 focus:ring-4 focus:ring-violet-100" /></label>
+    {filtered.length ? <div className="max-w-4xl space-y-7">{groups.map((group) => <section key={group.label}><h2 className="mb-3 text-xs font-bold tracking-[.14em] text-slate-400 uppercase">{group.label}</h2><div className="space-y-3">{group.chats.map((chat) => {
+      const associatedDocs = [...new Set(chat.messages.flatMap((message) => message.sources.map((source) => source.documentName)))].slice(0, 3);
+      return <article key={chat.id} className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:border-violet-200 hover:shadow-md sm:flex-row sm:items-start">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600"><MessageSquare className="h-4 w-4" /></span>
+        <button type="button" onClick={() => onOpen(chat.id)} className="min-w-0 flex-1 cursor-pointer text-left">
+          <span className="block truncate text-sm font-bold text-slate-800">{chat.title}</span>
+          <span className="mt-1 block truncate text-xs text-slate-500">{chat.messages.at(-1)?.content.replace(/\*\*/g, "") ?? "No messages yet"}</span>
+          {associatedDocs.length > 0 && <span className="mt-2 flex flex-wrap gap-1.5">{associatedDocs.map((name) => <span key={name} className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-violet-50 px-2 py-1 text-[10px] font-semibold text-violet-700"><FileText className="h-3 w-3 shrink-0" />{name}</span>)}</span>}
+          <span className="mt-2 block text-[11px] text-slate-400">Updated {chat.updatedAt} · {chat.messages.length} messages</span>
+        </button>
+        <div className="flex shrink-0 items-center gap-2 sm:pt-1"><AppButton onClick={() => onOpen(chat.id)}>Open chat</AppButton><IconAction label="Delete conversation" onClick={() => onDelete(chat.id)} danger><Trash2 className="h-4 w-4" /></IconAction></div>
+      </article>;
+    })}</div></section>)}</div> : <EmptyState icon={History} title="No conversations found" text="Try a different search or start a new study chat." action="New conversation" onAction={onNew} />}
   </div>;
 }
 
-function SettingsPage({ user, preferences, onChange, onToast }: { user: WorkspaceUser | null; preferences: Preferences; onChange: (next: Partial<Preferences>) => void; onToast: (message: string) => void }) {
+function historyGroup(updatedAt: string) {
+  const normalized = updatedAt.toLowerCase();
+  if (/just now|today|minute|hour/.test(normalized)) return "Today";
+  if (normalized.includes("yesterday")) return "Yesterday";
+  const daysAgo = normalized.match(/(\d+)\s+days?\s+ago/);
+  if (daysAgo) return Number(daysAgo[1]) <= 7 ? "Previous 7 Days" : "Older";
+  const date = new Date(updatedAt);
+  if (!Number.isNaN(date.getTime())) {
+    const days = Math.floor((Date.now() - date.getTime()) / 86400000);
+    if (days <= 0) return "Today";
+    if (days === 1) return "Yesterday";
+    if (days <= 7) return "Previous 7 Days";
+  }
+  return "Older";
+}
+
+function ProfilePage({ user, initials, onEdit, onSignOut }: { user: WorkspaceUser | null; initials: string; onEdit: () => void; onSignOut: () => void }) {
+  return <div className="animate-fade-slide">
+    <PageHeading eyebrow="YOUR ACCOUNT" title="Profile" subtitle="Manage your student account details and sign-in information." />
+    <section className="max-w-3xl overflow-hidden rounded-[24px] border border-violet-100 bg-white shadow-sm">
+      <div className="h-32 bg-gradient-to-r from-[#24105B] via-[#702DF2] to-[#8B45FF]" />
+      <div className="px-5 pb-6 sm:px-8">
+        <div className="-mt-11 flex flex-wrap items-end justify-between gap-4">
+          <span className="flex h-20 w-20 items-center justify-center rounded-[24px] border-4 border-white bg-gradient-to-br from-violet-500 to-indigo-700 text-2xl font-bold text-white shadow-lg">{initials}</span>
+          <AppButton onClick={onEdit}><Pencil className="h-4 w-4" /> Edit profile</AppButton>
+        </div>
+        <h2 className="mt-4 font-display text-2xl font-extrabold text-[#24105B]">{user?.name ?? "Student"}</h2>
+        <p className="mt-1 text-sm text-slate-500">{user?.email ?? "Sign in to connect your account"}</p>
+        <div className="mt-6 grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2">
+          <SettingRow label="Account type" value="Student" />
+          <SettingRow label="Authentication" value="Secure Clerk account" />
+          <SettingRow label="Account status" value={user ? "Active" : "Preview mode"} />
+          <SettingRow label="Profile details" value="Managed securely by Clerk" />
+        </div>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#faf8ff] p-4">
+          <div><p className="text-sm font-bold text-slate-800">Account security</p><p className="mt-1 text-xs text-slate-500">Update your email and personal details through Clerk.</p></div>
+          <button type="button" onClick={onSignOut} className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-rose-100 bg-white px-3.5 py-2.5 text-xs font-bold text-rose-600 transition hover:bg-rose-50"><LogOut className="h-4 w-4" /> Sign out</button>
+        </div>
+      </div>
+    </section>
+  </div>;
+}
+
+function SettingsPage({ user, preferences, onChange, onToast, onSignOut, onEditProfile }: { user: WorkspaceUser | null; preferences: Preferences; onChange: (next: Partial<Preferences>) => void; onToast: (message: string) => void; onSignOut: () => void; onEditProfile: () => void }) {
   return <div className="animate-fade-slide"><PageHeading eyebrow="PREFERENCES" title="Settings" subtitle="Personalize your study workspace and account details." />
-    <div className="grid max-w-4xl gap-5 xl:grid-cols-[1fr_1fr]"><section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6"><div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><GraduationCap className="h-5 w-5" /></span><div><h3 className="text-sm font-bold text-slate-800">Profile</h3><p className="text-xs text-slate-400">Your workspace account</p></div></div><div className="mt-5 space-y-3"><SettingRow label="Name" value={user?.name ?? "Guest preview"} /><SettingRow label="Email" value={user?.email ?? "Sign in to connect an account"} /><SettingRow label="Account status" value={user ? "Signed in" : "Preview mode"} /></div></section>
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6"><div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600"><Settings2 className="h-5 w-5" /></span><div><h3 className="text-sm font-bold text-slate-800">Workspace preferences</h3><p className="text-xs text-slate-400">Saved in this browser for the demo</p></div></div><div className="mt-5 divide-y divide-slate-100"><div className="flex items-center justify-between gap-3 py-3"><div><p className="text-xs font-semibold text-slate-700">Appearance</p><p className="mt-1 text-xs text-slate-400">Choose a soft light or slate workspace</p></div><select value={preferences.theme} onChange={(event) => onChange({ theme: event.target.value as Preferences["theme"] })} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-600"><option value="light">Light</option><option value="soft">Soft slate</option></select></div><PreferenceToggle label="Study reminders" description="Show study notifications in the workspace" checked={preferences.notifications} onChange={(checked) => onChange({ notifications: checked })} /><PreferenceToggle label="Compact document cards" description="Reduce spacing in your document library" checked={preferences.compactCards} onChange={(checked) => onChange({ compactCards: checked })} /></div></section>
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6 xl:col-span-2"><h3 className="text-sm font-bold text-slate-800">About this preview</h3><p className="mt-2 text-sm leading-6 text-slate-500">Documents, searches, saved answers, chat history, and preferences are stored in this browser for the demo. File processing and AI responses are simulated.</p><button onClick={() => onToast("Your demo preferences are saved in this browser.")} className="mt-3 text-xs font-bold text-indigo-600 hover:underline">Check local preferences</button></section>
+    <div className="grid max-w-5xl gap-5 lg:grid-cols-2">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600"><UserRound className="h-5 w-5" /></span><div><h3 className="text-sm font-bold text-slate-800">Account settings</h3><p className="text-xs text-slate-400">Your Clerk-managed account</p></div></div>
+        <div className="mt-5 space-y-3"><SettingRow label="Name" value={user?.name ?? "Student"} /><SettingRow label="Email" value={user?.email ?? "Not available"} /><SettingRow label="Status" value={user ? "Signed in" : "Preview mode"} /></div>
+        <div className="mt-5 flex flex-wrap gap-2"><AppButton onClick={onEditProfile}><Pencil className="h-3.5 w-3.5" /> Edit profile</AppButton><button type="button" onClick={onSignOut} className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50"><LogOut className="h-4 w-4" /> Sign out</button></div>
+      </section>
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><Settings2 className="h-5 w-5" /></span><div><h3 className="text-sm font-bold text-slate-800">Appearance</h3><p className="text-xs text-slate-400">Choose a comfortable study space</p></div></div>
+        <div className="mt-5 divide-y divide-slate-100">
+          <div className="flex items-center justify-between gap-3 py-3"><div><p className="text-xs font-semibold text-slate-700">Color theme</p><p className="mt-1 text-xs text-slate-400">Light or soft slate</p></div><select value={preferences.theme} onChange={(event) => onChange({ theme: event.target.value as Preferences["theme"] })} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-600"><option value="light">Light</option><option value="soft">Soft slate</option></select></div>
+          <PreferenceToggle label="Study reminders" description="Show study notifications in the workspace" checked={preferences.notifications} onChange={(checked) => onChange({ notifications: checked })} />
+          <PreferenceToggle label="Compact document cards" description="Reduce spacing in your document library" checked={preferences.compactCards} onChange={(checked) => onChange({ compactCards: checked })} />
+          <PreferenceToggle label="Show sample citations" description="Display source references beneath prepared answers" checked={preferences.showCitations} onChange={(checked) => onChange({ showCitations: checked })} />
+        </div>
+      </section>
+      <section className="rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50/80 to-white p-5 shadow-sm sm:p-6 lg:col-span-2">
+        <h3 className="text-sm font-bold text-slate-800">Chat preferences & demo information</h3>
+        <p className="mt-2 text-sm leading-6 text-slate-500">Your documents, conversations, selected PDFs, and preferences are stored in this browser. Upload processing and study answers are simulated; no real AI, PDF analysis, or RAG service is connected.</p>
+        <button onClick={() => onToast("Your preferences are saved in this browser.")} className="mt-3 text-xs font-bold text-violet-700 hover:underline">Confirm saved preferences</button>
+      </section>
     </div>
   </div>;
 }
 
 function SettingRow({ label, value }: { label: string; value: string }) { return <div className="flex items-center justify-between border-b border-slate-100 pb-3 last:border-0 last:pb-0"><span className="text-xs font-semibold text-slate-400">{label}</span><span className="max-w-[65%] truncate text-right text-[13px] font-semibold text-slate-700">{value}</span></div>; }
-function PreferenceToggle({ label, description, checked, onChange }: { label: string; description: string; checked: boolean; onChange: (checked: boolean) => void }) { return <div className="flex items-center justify-between gap-4 py-3"><div><p className="text-xs font-semibold text-slate-700">{label}</p><p className="mt-1 text-xs text-slate-400">{description}</p></div><button role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition ${checked ? "bg-indigo-600" : "bg-slate-200"}`}><span className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition ${checked ? "left-6" : "left-1"}`} /></button></div>; }
+function PreferenceToggle({ label, description, checked, onChange }: { label: string; description: string; checked: boolean; onChange: (checked: boolean) => void }) { return <div className="flex items-center justify-between gap-4 py-3"><div><p className="text-xs font-semibold text-slate-700">{label}</p><p className="mt-1 text-xs text-slate-400">{description}</p></div><button type="button" role="switch" aria-label={label} aria-checked={checked} onClick={() => onChange(!checked)} className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 ${checked ? "bg-violet-600" : "bg-slate-200"}`}><span className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition ${checked ? "left-6" : "left-1"}`} /></button></div>; }
 function EmptyState({ icon: Icon, title, text, action, onAction }: { icon: LucideIcon; title: string; text: string; action: string; onAction: () => void }) { return <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-500"><Icon className="h-6 w-6" /></span><h3 className="mt-4 font-display text-base font-bold text-slate-800">{title}</h3><p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-slate-500">{text}</p><AppButton variant="primary" className="mt-4" onClick={onAction}>{action}</AppButton></div>; }

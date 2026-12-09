@@ -55,6 +55,15 @@
   }
 }
 
+@keyframes uploadProgress {
+  from {
+    width: 8%;
+  }
+  to {
+    width: 96%;
+  }
+}
+
 .animate-fade-slide {
   animation: fadeSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -76,6 +85,21 @@
 }
 .typing-dot-3 {
   animation: pulseDot 1.3s infinite ease-in-out 0.32s;
+}
+
+.upload-progress {
+  animation: uploadProgress 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 html[data-theme="soft"] body {

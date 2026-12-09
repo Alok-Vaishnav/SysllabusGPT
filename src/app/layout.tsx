@@ -24,9 +24,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       className={`${inter.variable} ${plusJakartaSans.variable} scroll-smooth antialiased`}
     >
-      <body className="min-h-screen bg-slate-50 text-slate-900 selection:bg-indigo-100 selection:text-indigo-900">
+      <body className="min-h-screen bg-[#F8F7FF] text-[#17152D] selection:bg-violet-100 selection:text-violet-950">
         <ClerkProvider>
           {children}
         </ClerkProvider>
