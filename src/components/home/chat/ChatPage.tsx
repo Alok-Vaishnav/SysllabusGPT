@@ -71,7 +71,7 @@ export default function ChatPage({
   }, [messages, sending]);
 
   return (
-    <div className="animate-fade-slide flex h-[calc(100dvh-132px)] min-h-[500px] flex-col">
+    <div className="animate-fade-slide flex h-[calc(100dvh-108px)] min-h-0 flex-col sm:h-[calc(100dvh-116px)]">
       <PageHeading
         eyebrow="YOUR STUDY WORKSPACE"
         title="AI Study Chat"
@@ -126,7 +126,7 @@ export default function ChatPage({
           </div>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto bg-[#fcfbff] px-4 py-5 sm:px-7 sm:py-6">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto bg-[#fcfbff] px-4 py-5 sm:px-7 sm:py-6">
           {messages.length === 0 && (
             <div className="flex min-h-full flex-col items-center justify-center py-8 text-center">
               <span className="flex h-14 w-14 items-center justify-center rounded-[18px] bg-gradient-to-br from-violet-100 to-indigo-50 text-violet-700">
@@ -296,7 +296,7 @@ export default function ChatPage({
           <div ref={endRef} />
         </div>
 
-        <div className="border-t border-slate-100 bg-white px-4 py-3 sm:px-6 sm:py-4">
+        <div className="shrink-0 border-t border-slate-100 bg-white px-4 py-3 sm:px-6 sm:py-4">
           <div className="mb-2.5 flex flex-wrap gap-2">
             {suggestedQuestions.slice(0, 3).map((question) => (
               <button

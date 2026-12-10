@@ -11,6 +11,28 @@
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
+    scrollbar-color: #8b5cf6 #f4f0ff;
+    scrollbar-width: thin;
+  }
+
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-track {
+    border-radius: 9999px;
+    background: #f4f0ff;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    border: 2px solid #f4f0ff;
+    border-radius: 9999px;
+    background: linear-gradient(180deg, #8b5cf6, #6366f1);
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #7c3aed, #4f46e5);
   }
 
   h1,
