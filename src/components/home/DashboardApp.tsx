@@ -2,17 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from "react";
 import Link from "next/link";
-import { useClerk } from "@clerk/nextjs";
+import { useAuth, useClerk } from "@clerk/nextjs";
 import {
-  ArrowDownAZ, ArrowRight, Bell, BookOpenCheck,
+  ArrowDownAZ, ArrowRight, Bell, BookOpenCheck, CircleAlert,
   Bookmark, Check, ChevronDown, ChevronRight, Clock3, CloudUpload,
-  FileCode2, FileSearch, FileSpreadsheet, FileText, FolderOpen,
+  Download, FileCode2, FileSearch, FileSpreadsheet, FileText, FolderOpen,
   GraduationCap, Grid2X2, History, List, LockKeyhole, LogOut, Menu,
   MessageSquare, MessageSquareText, PanelLeftClose, PanelLeftOpen, UserRound,
-  Pencil, Plus, Search, Send, Settings2, Sparkles, Star, Trash2, Upload,
+  Pencil, Plus, RotateCcw, Search, Send, Settings2, Sparkles, Star, Trash2, Upload,
   X, type LucideIcon,
 } from "lucide-react";
-import { initialDocuments, type DocumentType, type StudyDocument } from "@/data/mockDocuments";
+import { type DocumentType, type StudyDocument } from "@/data/mockDocuments";
 import ChatMessage from "@/components/home/ChatMessage";
 import { getDemoResponse, suggestedQuestions, type SourceReference } from "@/data/mockResponses";
 import type { WorkspaceUser } from "@/types/auth";
@@ -20,11 +20,24 @@ import ChatPage from "@/components/home/chat/ChatPage";
 import type { Conversation, Message } from "@/components/home/chat/types";
 import { AppButton, PageHeading } from "@/components/home/shared/ui";
 import SourcePreviewModal, { type PreviewModalData } from "@/components/home/SourcePreviewModal";
+import PdfPreviewModal from "@/components/home/PdfPreviewModal";
+import {
+  deleteDocument as deleteDocumentRequest,
+  getApiHealth,
+  getDocumentDownloadUrl,
+  getDocumentPreviewUrl,
+  getDocuments,
+  uploadPdf,
+  type ApiDocument,
+  type ApiStorageUsage,
+} from "@/lib/documentsApi";
 
 type PageId = "overview" | "documents" | "chat" | "search" | "saved" | "history" | "profile" | "settings";
 type SavedAnswer = { id: string; question: string; answer: string; sources: SourceReference[]; savedAt: string; conversationId: string };
 type Preferences = { theme: "light" | "soft"; notifications: boolean; compactCards: boolean; showCitations: boolean };
-type PersistedState = { documents: StudyDocument[]; conversations: Conversation[]; savedAnswers: SavedAnswer[]; recentSearches: string[]; preferences: Preferences; selectedDocumentIds: string[] };
+type PersistedState = { conversations: Conversation[]; savedAnswers: SavedAnswer[]; recentSearches: string[]; preferences: Preferences; selectedDocumentIds: string[] };
+type UploadItem = { id: string; file: File; progress: number; status: "queued" | "uploading" | "uploaded" | "failed"; error?: string; validationError?: string };
+type PdfPreviewState = { documentId: string; fileName: string; url: string | null; error: string | null };
 
 const STORAGE_KEY = "syllabusgpt-workspace-v1";
 const navigation: { id: PageId; label: string; icon: LucideIcon; section?: string }[] = [
@@ -161,14 +174,32 @@ const initialConversations: Conversation[] = [
   },
 ];
 
-function fileType(name: string): DocumentType {
-  const ext = name.split(".").pop()?.toLowerCase();
-  return ext === "docx" ? "DOCX" : ext === "txt" ? "TXT" : "PDF";
-}
-
 function prettySize(size: number) {
   if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`;
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function prettyStorageSize(size: number) {
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  if (size < 1024 * 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(size / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function toStudyDocument(document: ApiDocument): StudyDocument {
+  return {
+    id: document.id,
+    name: document.fileName,
+    type: "PDF",
+    size: prettySize(document.fileSize),
+    fileSize: document.fileSize,
+    uploadDate: document.createdAt,
+    status: document.status === "uploaded" ? "Uploaded" : "Failed",
+    storageAvailable: document.storageAvailable,
+    pages: 0,
+    category: "PDF document",
+    excerpt: "",
+  };
 }
 
 function todayLabel() {
@@ -210,6 +241,7 @@ function DocumentGlyph({ type, className = "h-5 w-5" }: { type: DocumentType; cl
 }
 
 export default function DashboardApp({ user, isAuthenticated }: { user: WorkspaceUser | null; isAuthenticated: boolean }) {
+  const { getToken } = useAuth();
   const { openUserProfile, signOut } = useClerk();
   const [page, setPage] = useState<PageId>("chat");
   const [collapsed, setCollapsed] = useState(false);
@@ -217,8 +249,20 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifyOpen, setNotifyOpen] = useState(false);
   const [loginPromptOpen, setLoginPromptOpen] = useState(false);
-  const [documents, setDocuments] = useState<StudyDocument[]>(initialDocuments);
-  const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>(["doc-1", "doc-4", "doc-6"]);
+  const [documents, setDocuments] = useState<StudyDocument[]>([]);
+  const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([]);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
+  const [documentError, setDocumentError] = useState("");
+  const [storageUsage, setStorageUsage] = useState<ApiStorageUsage>({
+    totalDocuments: 0,
+    totalStorageBytes: 0,
+    totalStorageMegabytes: 0,
+  });
+  const [uploadMaxFileSize, setUploadMaxFileSize] = useState(0);
+  const [uploadLimitError, setUploadLimitError] = useState("");
+  const [uploadQueue, setUploadQueue] = useState<UploadItem[]>([]);
+  const [pdfPreview, setPdfPreview] = useState<PdfPreviewState | null>(null);
+  const [deleteDoc, setDeleteDoc] = useState<StudyDocument | null>(null);
   const [contextDrawerOpen, setContextDrawerOpen] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>(initialConversations);
   const [activeConversationId, setActiveConversationId] = useState(initialConversations[0].id);
@@ -233,8 +277,6 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
   const [sending, setSending] = useState(false);
   const [fileDrag, setFileDrag] = useState(false);
   const [preview, setPreview] = useState<PreviewModalData | null>(null);
-  const [renameDoc, setRenameDoc] = useState<StudyDocument | null>(null);
-  const [renameValue, setRenameValue] = useState("");
   const [docQuery, setDocQuery] = useState("");
   const [docType, setDocType] = useState<"All" | DocumentType>("All");
   const [docSort, setDocSort] = useState("recent");
@@ -244,9 +286,25 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
   const fileInput = useRef<HTMLInputElement>(null);
   const chatInputRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const uploadInProgress = useRef(false);
+  const documentsRequestId = useRef(0);
   const activeConversation = conversations.find((conversation) => conversation.id === activeConversationId) ?? conversations[0];
   const messages = activeConversation?.messages ?? [];
   const userStorageKey = `${STORAGE_KEY}:${user?.id ?? "anonymous"}`;
+
+  const refreshDocuments = useCallback(async () => {
+    const requestId = ++documentsRequestId.current;
+    const token = await getToken();
+    if (!token) throw new Error("Your session expired. Sign in again and retry.");
+    const response = await getDocuments(token);
+    if (requestId !== documentsRequestId.current) return [];
+    const nextDocuments = response.documents.map(toStudyDocument);
+    setStorageUsage(response.storageUsage);
+    setDocuments(nextDocuments);
+    setSelectedDocumentIds((current) => current.filter((id) => nextDocuments.some((doc) => doc.id === id)));
+    setDocumentError("");
+    return nextDocuments;
+  }, [getToken]);
 
   useEffect(() => {
     const restoreState = () => {
@@ -254,9 +312,7 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
         const raw = localStorage.getItem(userStorageKey);
         if (raw) {
           const saved = JSON.parse(raw) as Partial<PersistedState>;
-          if (Array.isArray(saved.documents)) setDocuments(saved.documents.filter((doc) => !/^doc-[1-6]$/.test(doc.id)).map((doc) => ({ ...doc, status: String(doc.status) === "Ready" ? "Processed" : doc.status })));
           if (Array.isArray(saved.selectedDocumentIds)) setSelectedDocumentIds(saved.selectedDocumentIds);
-          else if (Array.isArray(saved.documents)) setSelectedDocumentIds(saved.documents.filter((doc) => doc.type === "PDF" && !/^doc-[1-6]$/.test(doc.id)).slice(0, 3).map((doc) => doc.id));
           if (Array.isArray(saved.conversations)) {
             const personalConversations = saved.conversations.filter((conversation) => conversation.id !== "conversation-welcome");
             setConversations(personalConversations);
@@ -277,9 +333,53 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
 
   useEffect(() => {
     if (!hydrated) return;
-    const data: PersistedState = { documents, conversations, savedAnswers, recentSearches, preferences, selectedDocumentIds };
+    const data: PersistedState = { conversations, savedAnswers, recentSearches, preferences, selectedDocumentIds };
     localStorage.setItem(userStorageKey, JSON.stringify(data));
-  }, [hydrated, documents, conversations, savedAnswers, recentSearches, preferences, selectedDocumentIds, userStorageKey]);
+  }, [hydrated, conversations, savedAnswers, recentSearches, preferences, selectedDocumentIds, userStorageKey]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    setDocuments([]);
+    setStorageUsage({
+      totalDocuments: 0,
+      totalStorageBytes: 0,
+      totalStorageMegabytes: 0,
+    });
+    setUploadQueue([]);
+    setPdfPreview(null);
+    setDeleteDoc(null);
+    if (!isAuthenticated) {
+      setSelectedDocumentIds([]);
+      setDocumentsLoading(false);
+      return;
+    }
+
+    let active = true;
+    setDocumentsLoading(true);
+    setDocumentError("");
+    void refreshDocuments()
+      .catch((error: unknown) => {
+        if (active) setDocumentError(error instanceof Error ? error.message : "Could not load your documents.");
+      })
+      .finally(() => {
+        if (active) setDocumentsLoading(false);
+      });
+    void getApiHealth()
+      .then((health) => {
+        const maxFileSizeBytes = health.upload?.maxFileSizeBytes;
+        if (typeof maxFileSizeBytes === "number" && maxFileSizeBytes > 0) {
+          setUploadMaxFileSize(maxFileSizeBytes);
+          setUploadLimitError("");
+        }
+      })
+      .catch((error: unknown) => {
+        setUploadLimitError(error instanceof Error ? error.message : "Could not load the upload size limit.");
+      });
+    return () => {
+      active = false;
+      documentsRequestId.current += 1;
+    };
+  }, [hydrated, isAuthenticated, refreshDocuments, user?.id]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = preferences.theme;
@@ -318,26 +418,30 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
     const files = Array.from(fileList);
     if (!files.length) return;
     requireAuth(() => {
-      const supportedFiles = files.filter((file) => ["pdf", "docx", "txt"].includes(file.name.split(".").pop()?.toLowerCase() ?? ""));
-      const accepted = supportedFiles.filter((file) => file.size <= 25 * 1024 * 1024);
-      const skippedUnsupported = files.length - supportedFiles.length;
-      const skippedOversized = supportedFiles.length - accepted.length;
-      if (!accepted.length) {
-        showToast(skippedOversized ? "Files must be 25 MB or smaller." : "Choose a PDF, DOCX, or TXT file.");
-        return;
+      const incoming = files.map((file): UploadItem => {
+        const isPdf = file.name.toLowerCase().endsWith(".pdf");
+        const hasPdfMime = !file.type || file.type === "application/pdf";
+        const validationError = !isPdf || !hasPdfMime
+          ? "Choose a PDF file."
+          : file.size === 0
+            ? "This file is empty."
+            : uploadMaxFileSize > 0 && file.size > uploadMaxFileSize
+              ? `File exceeds the ${prettyStorageSize(uploadMaxFileSize)} upload limit.`
+              : undefined;
+        return {
+          id: makeId("upload"),
+          file,
+          progress: 0,
+          status: validationError ? "failed" : "queued",
+          ...(validationError ? { error: validationError, validationError } : {}),
+        };
+      });
+      setUploadQueue((current) => [...current, ...incoming]);
+      choosePage("documents");
+      const invalidCount = incoming.filter((item) => item.validationError).length;
+      if (invalidCount) {
+        showToast(`${invalidCount} selected file${invalidCount === 1 ? " needs" : "s need"} attention before upload.`);
       }
-      const now = todayLabel();
-      const incoming = accepted.map((file, index): StudyDocument => ({
-        id: makeId(`upload${index}`), name: file.name, type: fileType(file.name), size: prettySize(file.size), uploadDate: now,
-        status: "Processing", pages: Math.max(1, Math.round(file.size / 45000)), category: "Uploaded file",
-        excerpt: `Preview record for ${file.name}. Real document extraction and AI indexing are not connected in this frontend demo.`,
-      }));
-      setDocuments((current) => [...incoming, ...current]);
-      const skippedCount = skippedUnsupported + skippedOversized;
-      showToast(skippedCount
-        ? `${incoming.length} file${incoming.length === 1 ? "" : "s"} added; ${skippedCount} unsupported or oversized file${skippedCount === 1 ? " was" : "s were"} skipped.`
-        : `${incoming.length} file${incoming.length === 1 ? "" : "s"} added to your library.`);
-      setTimeout(() => setDocuments((current) => current.map((doc) => incoming.some((item) => item.id === doc.id) ? { ...doc, status: "Processed" } : doc)), 1400);
     });
   };
 
@@ -345,6 +449,66 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
     event.preventDefault(); setFileDrag(false);
     if (!isAuthenticated) { setLoginPromptOpen(true); return; }
     handleFiles(event.dataTransfer.files);
+  };
+
+  const removeQueuedFile = (id: string) => {
+    setUploadQueue((current) => current.filter((item) => item.id !== id || item.status === "uploading"));
+  };
+
+  const uploadQueuedFiles = async () => {
+    if (uploadInProgress.current) return;
+    const pending = uploadQueue.filter(
+      (item) => item.status === "queued" || (item.status === "failed" && !item.validationError),
+    );
+    if (!pending.length) return;
+
+    uploadInProgress.current = true;
+    try {
+      const token = await getToken();
+      if (!token) {
+        setLoginPromptOpen(true);
+        showToast("Your session expired. Sign in again to upload files.");
+        return;
+      }
+      const outcomes = await Promise.all(pending.map(async (item) => {
+        setUploadQueue((current) => current.map((entry) => entry.id === item.id
+          ? { ...entry, status: "uploading", progress: 0, error: undefined }
+          : entry));
+        try {
+          const uploaded = await uploadPdf(token, item.file, (progress) => {
+            setUploadQueue((current) => current.map((entry) => entry.id === item.id ? { ...entry, progress } : entry));
+          });
+          setDocuments((current) => [toStudyDocument(uploaded), ...current.filter((doc) => doc.id !== uploaded.id)]);
+          setUploadQueue((current) => current.map((entry) => entry.id === item.id
+            ? { ...entry, status: "uploaded", progress: 100, error: undefined }
+            : entry));
+          return true;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "The PDF upload failed.";
+          setUploadQueue((current) => current.map((entry) => entry.id === item.id
+            ? { ...entry, status: "failed", error: message }
+            : entry));
+          return false;
+        }
+      }));
+
+      const succeeded = outcomes.filter(Boolean).length;
+      if (succeeded) {
+        try {
+          await refreshDocuments();
+        } catch (error) {
+          setDocumentError(error instanceof Error ? error.message : "Could not refresh your document library.");
+        }
+      }
+      const failed = outcomes.length - succeeded;
+      showToast(failed
+        ? `${succeeded} uploaded; ${failed} failed. Review each file for details.`
+        : `${succeeded} PDF${succeeded === 1 ? "" : "s"} uploaded successfully.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not start the PDF uploads.");
+    } finally {
+      uploadInProgress.current = false;
+    }
   };
 
   const filteredDocuments = useMemo(() => {
@@ -436,6 +600,40 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
   };
 
   const openPreview = (doc: StudyDocument, pageNumber = 1, snippet = doc.excerpt) => setPreview({ documentName: doc.name, page: pageNumber, snippet, type: doc.type });
+  const openPdfPreview = async (doc: StudyDocument) => {
+    setPdfPreview({ documentId: doc.id, fileName: doc.name, url: null, error: null });
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Your session expired. Sign in again and retry.");
+      const url = await getDocumentPreviewUrl(token, doc.id);
+      setPdfPreview((current) => current?.documentId === doc.id ? { ...current, url } : current);
+    } catch (error) {
+      setPdfPreview((current) => current?.documentId === doc.id
+        ? { ...current, error: error instanceof Error ? error.message : "Could not open this PDF." }
+        : current);
+    }
+  };
+  const downloadDocument = async (doc: StudyDocument) => {
+    const newTab = window.open("about:blank", "_blank");
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Your session expired. Sign in again and retry.");
+      const url = await getDocumentDownloadUrl(token, doc.id);
+      if (newTab) {
+        newTab.opener = null;
+        newTab.location.replace(url);
+      } else {
+        const link = document.createElement("a");
+        link.href = url;
+        link.target = "_blank";
+        link.rel = "noreferrer";
+        link.click();
+      }
+    } catch (error) {
+      newTab?.close();
+      showToast(error instanceof Error ? error.message : "Could not download this PDF.");
+    }
+  };
   const openSource = (source: SourceReference) => {
     const doc = documents.find((item) => item.name === source.documentName);
     if (doc) openPreview(doc, source.page, source.snippet || doc.excerpt);
@@ -456,28 +654,34 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
     catch { showToast("Clipboard access is unavailable in this browser."); }
   };
 
-  const renameDocument = (event: FormEvent) => {
-    event.preventDefault();
-    requireAuth(() => {
-      const nextName = renameValue.trim();
-      if (!renameDoc || !nextName) return;
-      setDocuments((current) => current.map((doc) => doc.id === renameDoc.id ? { ...doc, name: nextName } : doc));
-      showToast("Document renamed."); setRenameDoc(null);
-    });
+  const removeDocument = async () => {
+    if (!deleteDoc) return;
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Your session expired. Sign in again and retry.");
+      await deleteDocumentRequest(token, deleteDoc.id);
+      setDocuments((current) => current.filter((item) => item.id !== deleteDoc.id));
+      setSelectedDocumentIds((current) => current.filter((id) => id !== deleteDoc.id));
+      setStorageUsage((current) => {
+        const totalStorageBytes = Math.max(0, current.totalStorageBytes - deleteDoc.fileSize);
+        return {
+          totalDocuments: Math.max(0, current.totalDocuments - 1),
+          totalStorageBytes,
+          totalStorageMegabytes: Number((totalStorageBytes / (1024 * 1024)).toFixed(2)),
+        };
+      });
+      showToast(`${deleteDoc.name} deleted.`);
+      setDeleteDoc(null);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not delete this PDF.");
+    }
   };
-
-  const removeDocument = (doc: StudyDocument) => requireAuth(() => {
-    setDocuments((current) => current.filter((item) => item.id !== doc.id));
-    setSelectedDocumentIds((current) => current.filter((id) => id !== doc.id));
-    showToast(`${doc.name} removed from your library.`);
-  });
 
   const setFeedback = (messageId: string, feedback: "up" | "down") => requireAuth(() => {
     setConversations((current) => current.map((conversation) => conversation.id !== activeConversationId ? conversation : { ...conversation, messages: conversation.messages.map((message) => message.id === messageId ? { ...message, feedback: message.feedback === feedback ? undefined : feedback } : message) }));
     showToast("Thanks for your feedback.");
   });
 
-  const renameFromCard = (doc: StudyDocument) => requireAuth(() => { setRenameDoc(doc); setRenameValue(doc.name); });
   const updateSearchResults = (event: FormEvent) => {
     event.preventDefault();
     requireAuth(() => { setSearchSubmitted(true); saveSearch(searchQuery); });
@@ -530,7 +734,7 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
   </aside>;
 
   return <div className="min-h-screen bg-[#F8F7FF] text-[#17152D]" data-theme={preferences.theme}>
-    <input ref={fileInput} type="file" accept=".pdf,.docx,.txt" multiple className="hidden" onChange={(event) => { if (event.target.files) handleFiles(event.target.files); event.target.value = ""; }} />
+    <input ref={fileInput} type="file" accept=".pdf,application/pdf" multiple className="hidden" onChange={(event) => { if (event.target.files) handleFiles(event.target.files); event.target.value = ""; }} />
     <div className="flex min-h-screen">
       <div className="sticky top-0 hidden h-screen shrink-0 lg:block">{sideBar}</div>
       {mobileNavOpen && <div className="fixed inset-0 z-[80] bg-slate-950/30 lg:hidden" onClick={() => setMobileNavOpen(false)}><div className="h-full w-[280px] max-w-[85vw]" onClick={(event) => event.stopPropagation()}>{sideBar}</div></div>}
@@ -571,9 +775,9 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
         </header>
 
         <main className={`mx-auto ${page === "chat" ? "max-w-[1640px] px-3 py-4 sm:px-5 sm:py-5 xl:px-7" : "max-w-[1440px] px-4 py-7 sm:px-6 sm:py-8 xl:px-9"}`}>
-          {page === "overview" && <OverviewPage userName={user?.name} documents={documents} conversations={conversations} activeConversation={activeConversation} messages={messages} chatInput={chatInput} isAuthenticated={isAuthenticated} sending={sending} onNavigate={choosePage} onUpload={() => requireAuth(() => fileInput.current?.click())} onDrop={handleDrop} onDragOver={(event) => { if (isAuthenticated) { event.preventDefault(); setFileDrag(true); } }} onDragLeave={() => setFileDrag(false)} fileDragging={fileDrag} onChatInput={setChatInput} onSend={sendMessage} onQuickAsk={(question) => requireAuth(() => { setChatInput(question); setTimeout(() => chatInputRef.current?.focus(), 0); })} onAskDocument={(doc) => requireAuth(() => { setChatInput(`Summarize the key exam topics from ${doc.name}.`); setTimeout(() => chatInputRef.current?.focus(), 0); })} onSource={openSource} onOpenDoc={(doc) => openPreview(doc)} onOpenChat={openChat} onRequireAuth={() => setLoginPromptOpen(true)} />}
+          {page === "overview" && <OverviewPage userName={user?.name} documents={documents} conversations={conversations} activeConversation={activeConversation} messages={messages} chatInput={chatInput} isAuthenticated={isAuthenticated} sending={sending} onNavigate={choosePage} onUpload={() => requireAuth(() => fileInput.current?.click())} onDrop={handleDrop} onDragOver={(event) => { if (isAuthenticated) { event.preventDefault(); setFileDrag(true); } }} onDragLeave={() => setFileDrag(false)} fileDragging={fileDrag} onChatInput={setChatInput} onSend={sendMessage} onQuickAsk={(question) => requireAuth(() => { setChatInput(question); setTimeout(() => chatInputRef.current?.focus(), 0); })} onAskDocument={(doc) => requireAuth(() => { setChatInput(`Summarize the key exam topics from ${doc.name}.`); setTimeout(() => chatInputRef.current?.focus(), 0); })} onSource={openSource} onOpenDoc={openPdfPreview} onOpenChat={openChat} onRequireAuth={() => setLoginPromptOpen(true)} />}
 
-          {page === "documents" && <DocumentsPage documents={filteredDocuments} query={docQuery} onQuery={setDocQuery} activeType={docType} onType={setDocType} sort={docSort} onSort={setDocSort} view={docView} onView={setDocView} compact={preferences.compactCards} onUpload={() => requireAuth(() => fileInput.current?.click())} onDrop={handleDrop} onDragOver={(event) => { if (isAuthenticated) { event.preventDefault(); setFileDrag(true); } }} onDragLeave={() => setFileDrag(false)} dragging={fileDrag} onPreview={(doc) => openPreview(doc)} onAsk={(doc) => startChatWithQuestion(`Summarize the key exam topics from ${doc.name}.`)} onRename={renameFromCard} onDelete={removeDocument} onReset={() => { setDocQuery(""); setDocType("All"); }} />}
+          {page === "documents" && <DocumentsPage documents={filteredDocuments} allDocuments={documents} storageUsage={storageUsage} query={docQuery} onQuery={setDocQuery} activeType={docType} onType={setDocType} sort={docSort} onSort={setDocSort} view={docView} onView={setDocView} compact={preferences.compactCards} onUpload={() => requireAuth(() => fileInput.current?.click())} onDrop={handleDrop} onDragOver={(event) => { if (isAuthenticated) { event.preventDefault(); setFileDrag(true); } }} onDragLeave={() => setFileDrag(false)} dragging={fileDrag} onPreview={openPdfPreview} onDownload={downloadDocument} onDelete={(doc) => setDeleteDoc(doc)} onReset={() => { setDocQuery(""); setDocType("All"); }} uploads={uploadQueue} maxFileSizeBytes={uploadMaxFileSize} uploadLimitError={uploadLimitError} onRemoveUpload={removeQueuedFile} onStartUploads={uploadQueuedFiles} loading={documentsLoading} error={documentError} onRetry={() => { setDocumentsLoading(true); void refreshDocuments().catch((error: unknown) => setDocumentError(error instanceof Error ? error.message : "Could not load your documents.")).finally(() => setDocumentsLoading(false)); }} />}
 
           {page === "chat" && <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_302px]">
             <ChatPage activeConversation={activeConversation} messages={messages} input={chatInput} onInput={setChatInput} onSend={sendMessage} onNew={beginNewConversation} onClear={clearCurrentConversation} onSave={saveAnswer} onCopy={copyAnswer} onFeedback={setFeedback} onSource={openSource} onSuggested={startChatWithQuestion} onToggleDocuments={() => setContextDrawerOpen(true)} selectedDocumentCount={selectedDocumentIds.length} showCitations={preferences.showCitations} sending={sending} inputRef={chatInputRef} isAuthenticated={isAuthenticated} onRequireAuth={() => setLoginPromptOpen(true)} />
@@ -604,7 +808,8 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
 
     {toast && <div role="status" className="fixed bottom-5 left-1/2 z-[150] flex -translate-x-1/2 items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xl"><Check className="h-4 w-4 text-emerald-400" />{toast}</div>}
     {preview && <SourcePreviewModal previewItem={preview} onClose={() => setPreview(null)} onAskAbout={(name) => { setPreview(null); startChatWithQuestion(`Summarize the key exam topics from ${name}.`); }} />}
-    {renameDoc && <AppModal title="Rename document" onClose={() => setRenameDoc(null)} width="max-w-md"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><Pencil className="h-5 w-5" /></span><h2 className="mt-4 font-display text-xl font-bold">Rename document</h2><p className="mt-1 text-sm text-slate-500">Choose a clear name for this study file.</p><form onSubmit={renameDocument} className="mt-5"><input autoFocus value={renameValue} onChange={(event) => setRenameValue(event.target.value)} className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100" /><div className="mt-4 flex justify-end gap-2"><AppButton onClick={() => setRenameDoc(null)}>Cancel</AppButton><AppButton type="submit" variant="primary">Save name</AppButton></div></form></AppModal>}
+    {pdfPreview && <PdfPreviewModal fileName={pdfPreview.fileName} url={pdfPreview.url} error={pdfPreview.error} onClose={() => setPdfPreview(null)} onDownload={() => { const doc = documents.find((item) => item.id === pdfPreview.documentId); if (doc) void downloadDocument(doc); }} />}
+    {deleteDoc && <AppModal title="Delete PDF" onClose={() => setDeleteDoc(null)} width="max-w-md"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-rose-600"><Trash2 className="h-5 w-5" /></span><h2 className="mt-4 font-display text-xl font-bold text-slate-900">Delete this PDF?</h2><p className="mt-2 text-sm leading-6 text-slate-500">“{deleteDoc.name}” will be deleted from your library and private storage. This cannot be undone.</p><div className="mt-6 flex justify-end gap-2"><AppButton onClick={() => setDeleteDoc(null)}>Cancel</AppButton><AppButton onClick={() => void removeDocument()} variant="danger">Delete PDF</AppButton></div></AppModal>}
     {loginPromptOpen && <AppModal title="Sign in to continue" onClose={() => setLoginPromptOpen(false)} width="max-w-md"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600"><LockKeyhole className="h-5 w-5" /></span><h2 className="mt-4 font-display text-xl font-bold text-slate-900">Sign in to continue studying</h2><p className="mt-2 text-sm leading-6 text-slate-500">Explore the sample workspace freely. Create an account to upload files, ask study questions, and save your work.</p><div className="mt-6 grid grid-cols-2 gap-3"><Link href="/login" className="flex items-center justify-center rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Sign in</Link><Link href="/login?mode=register" className="flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700">Create account</Link></div></AppModal>}
     {!isAuthenticated && <div className="fixed bottom-4 right-4 z-30 hidden rounded-xl border border-indigo-100 bg-white/95 px-3 py-2 text-[13px] font-semibold text-slate-500 shadow-sm sm:block">Preview mode <span className="mx-1 text-slate-300">·</span><Link href="/login" className="text-indigo-600 hover:text-indigo-800">Sign in</Link></div>}
   </div>;
@@ -627,7 +832,7 @@ function OverviewPage({ userName, documents, conversations, activeConversation, 
     <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(300px,.8fr)]">
       <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-base font-bold text-slate-900">Pick up where you left off</h3><p className="mt-1 text-xs text-slate-500">Your recent study materials</p></div><button onClick={() => onNavigate("documents")} className="inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-800">All documents <ArrowRight className="h-3.5 w-3.5" /></button></div>
-        <div className="mt-5 divide-y divide-slate-100">{recentDocs.length ? recentDocs.map((doc) => <button key={doc.id} onClick={() => onOpenDoc(doc)} className="flex w-full cursor-pointer items-center gap-3 py-3 text-left hover:bg-slate-50/70"><DocumentGlyph type={doc.type} /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-slate-800">{doc.name}</span><span className="mt-1 block text-xs text-slate-400">{doc.category} <span className="mx-1">·</span> {doc.pages} pages <span className="mx-1">·</span> {friendlyDate(doc.uploadDate)}</span></span><StatusPill status={doc.status} /><ChevronRight className="h-4 w-4 text-slate-300" /></button>) : <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">No documents yet. Upload a file to start your library.</p>}</div>
+        <div className="mt-5 divide-y divide-slate-100">{recentDocs.length ? recentDocs.map((doc) => <button key={doc.id} onClick={() => onOpenDoc(doc)} className="flex w-full cursor-pointer items-center gap-3 py-3 text-left hover:bg-slate-50/70"><DocumentGlyph type={doc.type} /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-slate-800">{doc.name}</span><span className="mt-1 block text-xs text-slate-400">{doc.category} <span className="mx-1">·</span> {doc.size} <span className="mx-1">·</span> {friendlyDate(doc.uploadDate)}</span></span><StatusPill status={doc.status} /><ChevronRight className="h-4 w-4 text-slate-300" /></button>) : <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">No documents yet. Upload a file to start your library.</p>}</div>
       </section>
       <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex items-start justify-between"><div><h3 className="font-display text-base font-bold text-slate-900">Quick ask</h3><p className="mt-1 text-xs text-slate-500">Choose a question to start studying</p></div><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><Sparkles className="h-4 w-4" /></span></div>
@@ -661,10 +866,10 @@ function IntegratedStudyPanel({ documents, messages, activeConversation, chatInp
           <button onClick={onUpload} className="mt-1 cursor-pointer text-xs font-bold text-indigo-600 hover:underline">or browse your device</button>
         </div>
         <div className="mt-3 space-y-1.5">
-          {documents.slice(0, 4).map((doc) => <div key={doc.id} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-slate-50"><button onClick={() => onOpenDoc(doc)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"><DocumentGlyph type={doc.type} className="h-4 w-4" /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-slate-700">{doc.name}</span><span className="mt-0.5 block text-[13px] text-slate-400">{doc.pages} pages · {doc.size}</span></span></button><StatusPill status={doc.status} /><button title={`Ask about ${doc.name}`} onClick={() => onAskDocument(doc)} className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"><MessageSquareText className="h-3.5 w-3.5" /></button></div>)}
+          {documents.slice(0, 4).map((doc) => <div key={doc.id} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-slate-50"><button onClick={() => onOpenDoc(doc)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"><DocumentGlyph type={doc.type} className="h-4 w-4" /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-slate-700">{doc.name}</span><span className="mt-0.5 block text-[13px] text-slate-400">{doc.size}</span></span></button><StatusPill status={doc.status} /><button title={`Ask about ${doc.name}`} onClick={() => onAskDocument(doc)} className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"><MessageSquareText className="h-3.5 w-3.5" /></button></div>)}
           {documents.length === 0 && <p className="py-3 text-center text-xs text-slate-400">Your added documents will appear here.</p>}
         </div>
-        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[13px] leading-4 text-amber-800">Your file list is saved in this browser only. File contents are not uploaded, read, or analyzed yet.</p>
+        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[13px] leading-4 text-amber-800">PDFs and their records are stored privately. File text is not extracted or analyzed.</p>
       </div>
 
       <div className="flex min-h-[430px] flex-col bg-[#fcfcff]">
@@ -716,7 +921,7 @@ function DocumentContextPanel({ documents, conversations, selectedDocumentIds, o
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600"><FileText className="h-4 w-4" /></span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[11px] font-semibold text-slate-700" title={doc.name}>{doc.name}</span>
-                <span className="mt-1 block text-[10px] text-slate-400">{doc.pages} pages · {doc.size}</span>
+                <span className="mt-1 block text-[10px] text-slate-400">{doc.size}</span>
               </span>
             </label>;
           })}
@@ -746,31 +951,49 @@ function DocumentContextPanel({ documents, conversations, selectedDocumentIds, o
   </aside>;
 }
 
-function DocumentsPage({ documents, query, onQuery, activeType, onType, sort, onSort, view, onView, compact, onUpload, onDrop, onDragOver, onDragLeave, dragging, onPreview, onAsk, onRename, onDelete, onReset }: { documents: StudyDocument[]; query: string; onQuery: (value: string) => void; activeType: "All" | DocumentType; onType: (value: "All" | DocumentType) => void; sort: string; onSort: (value: string) => void; view: "grid" | "list"; onView: (value: "grid" | "list") => void; compact: boolean; onUpload: () => void; onDrop: (event: DragEvent<HTMLDivElement>) => void; onDragOver: (event: DragEvent<HTMLDivElement>) => void; onDragLeave: () => void; dragging: boolean; onPreview: (doc: StudyDocument) => void; onAsk: (doc: StudyDocument) => void; onRename: (doc: StudyDocument) => void; onDelete: (doc: StudyDocument) => void; onReset: () => void }) {
-  return <div className="animate-fade-slide"><PageHeading eyebrow="YOUR LIBRARY" title="My Documents" subtitle="Manage all your study materials in one place." action={<AppButton variant="primary" onClick={onUpload}><Plus className="h-4 w-4" /> Upload documents</AppButton>} />
+function DocumentsPage({ documents, allDocuments, storageUsage, query, onQuery, activeType, onType, sort, onSort, view, onView, compact, onUpload, onDrop, onDragOver, onDragLeave, dragging, onPreview, onDownload, onDelete, onReset, uploads, maxFileSizeBytes, uploadLimitError, onRemoveUpload, onStartUploads, loading, error, onRetry }: { documents: StudyDocument[]; allDocuments: StudyDocument[]; storageUsage: ApiStorageUsage; query: string; onQuery: (value: string) => void; activeType: "All" | DocumentType; onType: (value: "All" | DocumentType) => void; sort: string; onSort: (value: string) => void; view: "grid" | "list"; onView: (value: "grid" | "list") => void; compact: boolean; onUpload: () => void; onDrop: (event: DragEvent<HTMLDivElement>) => void; onDragOver: (event: DragEvent<HTMLDivElement>) => void; onDragLeave: () => void; dragging: boolean; onPreview: (doc: StudyDocument) => void; onDownload: (doc: StudyDocument) => void; onDelete: (doc: StudyDocument) => void; onReset: () => void; uploads: UploadItem[]; maxFileSizeBytes: number; uploadLimitError: string; onRemoveUpload: (id: string) => void; onStartUploads: () => void; loading: boolean; error: string; onRetry: () => void }) {
+  const pendingUploads = uploads.filter((item) => item.status === "queued" || (item.status === "failed" && !item.validationError)).length;
+  const hasDocuments = allDocuments.length > 0;
+
+  return <div className="animate-fade-slide"><PageHeading eyebrow="YOUR LIBRARY" title="My Documents" subtitle="Manage all your study materials in one place." action={<AppButton variant="primary" onClick={onUpload}><Plus className="h-4 w-4" /> Upload PDFs</AppButton>} />
+    <section className="mb-5 rounded-2xl border border-violet-100 bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div><p className="text-xs font-bold tracking-wide text-violet-700 uppercase">My Storage</p><p className="mt-1 text-xs text-slate-500">Based on your saved document records</p></div>
+        <div className="flex gap-6"><div><p className="text-[11px] font-semibold text-slate-400">PDFs</p><p className="mt-1 text-lg font-bold text-slate-800">{storageUsage.totalDocuments}</p></div><div><p className="text-[11px] font-semibold text-slate-400">Storage used</p><p className="mt-1 text-lg font-bold text-slate-800">{prettyStorageSize(storageUsage.totalStorageBytes)}</p></div></div>
+      </div>
+      <p className="mt-3 border-t border-slate-100 pt-3 text-[11px] text-slate-400">This is the total file size recorded for your documents; it is not a live Cloudflare account usage report.</p>
+    </section>
     <div onDrop={onDrop} onDragOver={onDragOver} onDragLeave={onDragLeave} className={`mb-5 flex flex-col items-center justify-center rounded-2xl border border-dashed px-5 py-6 text-center transition sm:flex-row sm:gap-5 sm:text-left ${dragging ? "border-violet-400 bg-violet-50" : "border-violet-200 bg-gradient-to-r from-violet-50/80 to-blue-50/70"}`}>
-      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-indigo-600 shadow-sm"><CloudUpload className="h-6 w-6" /></span><div className="mt-3 sm:mt-0 sm:flex-1"><p className="text-sm font-bold text-slate-800">Drop your study files here</p><p className="mt-1 text-xs text-slate-500">PDF, DOCX, and TXT · Up to 25 MB per file. Frontend preview only.</p></div><AppButton onClick={onUpload} className="mt-3 sm:mt-0"><FolderOpen className="h-4 w-4" /> Browse files</AppButton>
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-indigo-600 shadow-sm"><CloudUpload className="h-6 w-6" /></span><div className="mt-3 sm:mt-0 sm:flex-1"><p className="text-sm font-bold text-slate-800">Drop your PDF files here</p><p className="mt-1 text-xs text-slate-500">{maxFileSizeBytes > 0 ? `PDF only · Up to ${prettyStorageSize(maxFileSizeBytes)} per file.` : "PDF only · The upload limit will be checked by the server."}</p>{uploadLimitError && <p role="status" className="mt-1 text-xs text-amber-700">{uploadLimitError}</p>}</div><AppButton onClick={onUpload} className="mt-3 sm:mt-0"><FolderOpen className="h-4 w-4" /> Browse files</AppButton>
     </div>
+    {uploads.length > 0 && <section className="mb-5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm" aria-label="Selected PDF uploads">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-bold text-slate-800">Selected files</h2><p className="mt-0.5 text-xs text-slate-400">Review the files before uploading.</p></div><button type="button" onClick={onStartUploads} disabled={pendingUploads === 0 || uploads.some((item) => item.status === "uploading")} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><Upload className="h-3.5 w-3.5" /> Upload {pendingUploads} file{pendingUploads === 1 ? "" : "s"}</button></div>
+      <div className="space-y-2">{uploads.map((item) => <div key={item.id} className="rounded-xl border border-slate-100 px-3 py-2.5">
+        <div className="flex items-center gap-3"><FileText className="h-4 w-4 shrink-0 text-rose-500" /><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-slate-700" title={item.file.name}>{item.file.name}</p><p className="mt-0.5 text-[11px] text-slate-400">{prettySize(item.file.size)} · {item.status === "queued" ? "Ready to upload" : item.status === "uploading" ? `Uploading ${item.progress}%` : item.status === "uploaded" ? "Uploaded" : "Upload failed"}</p></div><button type="button" onClick={() => onRemoveUpload(item.id)} disabled={item.status === "uploading"} className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40" aria-label={`Remove ${item.file.name}`}><X className="h-4 w-4" /></button></div>
+        {item.status === "uploading" && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-violet-100"><div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-500 transition-[width]" style={{ width: `${item.progress}%` }} /></div>}
+        {item.error && <p role="alert" className="mt-1.5 text-xs text-rose-600">{item.error}</p>}
+      </div>)}</div>
+    </section>}
     <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm md:flex-row md:items-center">
-      <label className="relative flex-1"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search name, topic, or course..." className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-4 text-xs outline-none focus:border-indigo-300 focus:bg-white" /></label>
-      <div className="flex flex-wrap items-center gap-2"><div className="flex items-center gap-1 rounded-xl bg-slate-50 p-1">{(["All", "PDF", "DOCX", "TXT"] as const).map((type) => <button key={type} onClick={() => onType(type)} className={`cursor-pointer rounded-lg px-3 py-2 text-xs font-bold transition ${activeType === type ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>{type}</button>)}</div><label className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-semibold text-slate-500"><ArrowDownAZ className="h-3.5 w-3.5" /><select value={sort} onChange={(event) => onSort(event.target.value)} className="cursor-pointer bg-transparent outline-none"><option value="recent">Newest</option><option value="oldest">Oldest</option><option value="name">Name A–Z</option></select></label><div className="flex rounded-xl border border-slate-200 p-1"><button title="Grid view" onClick={() => onView("grid")} className={`rounded-lg p-1.5 ${view === "grid" ? "bg-indigo-50 text-indigo-700" : "text-slate-400"}`}><Grid2X2 className="h-4 w-4" /></button><button title="List view" onClick={() => onView("list")} className={`rounded-lg p-1.5 ${view === "list" ? "bg-indigo-50 text-indigo-700" : "text-slate-400"}`}><List className="h-4 w-4" /></button></div></div>
+      <label className="relative flex-1"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search document filenames..." className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-4 text-xs outline-none focus:border-indigo-300 focus:bg-white" /></label>
+      <div className="flex flex-wrap items-center gap-2"><div className="flex items-center gap-1 rounded-xl bg-slate-50 p-1">{(["All", "PDF"] as const).map((type) => <button key={type} onClick={() => onType(type)} className={`cursor-pointer rounded-lg px-3 py-2 text-xs font-bold transition ${activeType === type ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>{type}</button>)}</div><label className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-semibold text-slate-500"><ArrowDownAZ className="h-3.5 w-3.5" /><select value={sort} onChange={(event) => onSort(event.target.value)} className="cursor-pointer bg-transparent outline-none"><option value="recent">Newest</option><option value="oldest">Oldest</option><option value="name">Name A–Z</option></select></label><div className="flex rounded-xl border border-slate-200 p-1"><button title="Grid view" onClick={() => onView("grid")} className={`rounded-lg p-1.5 ${view === "grid" ? "bg-indigo-50 text-indigo-700" : "text-slate-400"}`}><Grid2X2 className="h-4 w-4" /></button><button title="List view" onClick={() => onView("list")} className={`rounded-lg p-1.5 ${view === "list" ? "bg-indigo-50 text-indigo-700" : "text-slate-400"}`}><List className="h-4 w-4" /></button></div></div>
     </div>
-    {documents.length ? <div className={view === "grid" ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-3" : "space-y-3"}>{documents.map((doc) => <DocumentTile key={doc.id} doc={doc} list={view === "list"} compact={compact} onPreview={() => onPreview(doc)} onAsk={() => onAsk(doc)} onRename={() => onRename(doc)} onDelete={() => onDelete(doc)} />)}</div> : <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-50 text-slate-400"><FileSearch className="h-6 w-6" /></span><h3 className="mt-4 font-display font-bold text-slate-800">No documents match that search</h3><p className="mt-1 text-xs text-slate-500">Try another keyword or clear your filters.</p><button onClick={onReset} className="mt-4 text-xs font-bold text-indigo-600 hover:underline">Clear filters</button></div>}
-    <p className="mt-5 text-center text-xs text-slate-400">Upload processing is simulated. File contents stay in your browser and are not indexed by AI.</p>
+    {error ? <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-8 text-center"><CircleAlert className="mx-auto h-6 w-6 text-rose-500" /><h3 className="mt-3 text-sm font-bold text-rose-800">Could not load your documents</h3><p className="mt-1 text-xs text-rose-700">{error}</p><AppButton onClick={onRetry} className="mt-4"><RotateCcw className="h-3.5 w-3.5" /> Retry</AppButton></div>
+      : loading ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Loading documents">{[0, 1, 2].map((item) => <div key={item} className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white" />)}</div>
+        : documents.length ? <div className={view === "grid" ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-3" : "space-y-3"}>{documents.map((doc) => <DocumentTile key={doc.id} doc={doc} list={view === "list"} compact={compact} onPreview={() => onPreview(doc)} onDownload={() => onDownload(doc)} onDelete={() => onDelete(doc)} />)}</div>
+          : <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-50 text-slate-400"><FileSearch className="h-6 w-6" /></span><h3 className="mt-4 font-display font-bold text-slate-800">{hasDocuments ? "No documents match that search" : "No PDFs uploaded yet"}</h3><p className="mt-1 text-xs text-slate-500">{hasDocuments ? "Try another filename or clear your filters." : "Upload a PDF to add it to your private document library."}</p>{hasDocuments ? <button onClick={onReset} className="mt-4 text-xs font-bold text-indigo-600 hover:underline">Clear filters</button> : <AppButton variant="primary" className="mt-4" onClick={onUpload}><Upload className="h-3.5 w-3.5" /> Upload a PDF</AppButton>}</div>}
   </div>;
 }
 
-function DocumentTile({ doc, list, compact, onPreview, onAsk, onRename, onDelete }: { doc: StudyDocument; list: boolean; compact: boolean; onPreview: () => void; onAsk: () => void; onRename: () => void; onDelete: () => void }) {
+function DocumentTile({ doc, list, compact, onPreview, onDownload, onDelete }: { doc: StudyDocument; list: boolean; compact: boolean; onPreview: () => void; onDownload: () => void; onDelete: () => void }) {
   return <article className={`group rounded-2xl border border-slate-200/80 bg-white ${compact ? "p-3" : "p-4"} shadow-sm transition hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-md ${list ? "flex flex-wrap items-center gap-4 sm:flex-nowrap" : ""}`}>
-    <div className="flex items-start gap-3"><DocumentGlyph type={doc.type} /><div className="min-w-0"><h3 className="truncate text-xs font-bold text-slate-800" title={doc.name}>{doc.name}</h3><p className="mt-1 truncate text-xs text-slate-400">{doc.category} <span className="mx-1">·</span> {doc.pages} pages</p></div></div>
-    <div className={`mt-4 flex items-center justify-between border-t border-slate-100 pt-3 ${list ? "mt-0 flex-1 border-0 pt-0 sm:justify-end sm:gap-4" : ""}`}><div className="flex items-center gap-3"><StatusPill status={doc.status} /><span className="text-xs text-slate-400">{doc.size} · {friendlyDate(doc.uploadDate)}</span></div><div className="flex gap-1"><IconAction label="Preview" onClick={onPreview}><FileSearch className="h-4 w-4" /></IconAction><IconAction label="Ask AI" onClick={onAsk}><Sparkles className="h-4 w-4" /></IconAction><IconAction label="Rename" onClick={onRename}><Pencil className="h-4 w-4" /></IconAction><IconAction label="Delete" onClick={onDelete} danger><Trash2 className="h-4 w-4" /></IconAction></div></div>
-    {(doc.status === "Processing" || doc.status === "Uploaded") && <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-violet-100"><div className="upload-progress h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-400" /></div>}
-    {!list && <p className="mt-3 line-clamp-2 text-[13px] leading-5 text-slate-500">{doc.excerpt}</p>}
+    <div className="flex min-w-0 flex-1 items-start gap-3"><DocumentGlyph type="PDF" /><div className="min-w-0"><h3 className="truncate text-xs font-bold text-slate-800" title={doc.name}>{doc.name}</h3><p className="mt-1 truncate text-xs text-slate-400">PDF document · {friendlyDate(doc.uploadDate)}</p>{doc.storageAvailable === false && <p className="mt-1 text-[11px] font-semibold text-amber-700">Previous storage · migration needed</p>}</div></div>
+    <div className={`mt-4 flex items-center justify-between border-t border-slate-100 pt-3 ${list ? "mt-0 flex-1 border-0 pt-0 sm:justify-end sm:gap-4" : ""}`}><div className="flex items-center gap-3"><StatusPill status={doc.status} /><span className="text-xs text-slate-400">{doc.size}</span></div><div className="flex gap-1"><IconAction label="Preview PDF" onClick={onPreview} disabled={doc.storageAvailable === false}><FileSearch className="h-4 w-4" /></IconAction><IconAction label="Download PDF" onClick={onDownload} disabled={doc.storageAvailable === false}><Download className="h-4 w-4" /></IconAction><IconAction label="Delete PDF" onClick={onDelete} danger disabled={doc.storageAvailable === false}><Trash2 className="h-4 w-4" /></IconAction></div></div>
   </article>;
 }
 
-function IconAction({ label, children, onClick, danger = false }: { label: string; children: React.ReactNode; onClick: () => void; danger?: boolean }) {
-  return <button title={label} aria-label={label} onClick={onClick} className={`cursor-pointer rounded-lg p-2 transition ${danger ? "text-slate-400 hover:bg-rose-50 hover:text-rose-600" : "text-slate-400 hover:bg-indigo-50 hover:text-indigo-700"}`}>{children}</button>;
+function IconAction({ label, children, onClick, danger = false, disabled = false }: { label: string; children: React.ReactNode; onClick: () => void; danger?: boolean; disabled?: boolean }) {
+  return <button type="button" title={disabled ? `${label} unavailable until storage migration` : label} aria-label={label} onClick={onClick} disabled={disabled} className={`cursor-pointer rounded-lg p-2 transition disabled:cursor-not-allowed disabled:opacity-40 ${danger ? "text-slate-400 hover:bg-rose-50 hover:text-rose-600" : "text-slate-400 hover:bg-indigo-50 hover:text-indigo-700"}`}>{children}</button>;
 }
 
 function SearchPage({ query, onQuery, submitted, results, recentSearches, onSearch, onRecent, onPreview }: { query: string; onQuery: (value: string) => void; submitted: boolean; results: { doc: StudyDocument; excerpt: string; page: number }[]; recentSearches: string[]; onSearch: (event: FormEvent) => void; onRecent: (term: string) => void; onPreview: (doc: StudyDocument, page: number, excerpt: string) => void }) {
@@ -874,7 +1097,7 @@ function SettingsPage({ user, preferences, onChange, onToast, onSignOut, onEditP
       </section>
       <section className="rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50/80 to-white p-5 shadow-sm sm:p-6 lg:col-span-2">
         <h3 className="text-sm font-bold text-slate-800">Chat preferences & demo information</h3>
-        <p className="mt-2 text-sm leading-6 text-slate-500">Your documents, conversations, selected PDFs, and preferences are stored in this browser. Upload processing and study answers are simulated; no real AI, PDF analysis, or RAG service is connected.</p>
+        <p className="mt-2 text-sm leading-6 text-slate-500">PDF files are stored in private Azure Blob Storage; document records are stored in MongoDB. Conversations, selected PDFs, and preferences stay in this browser. PDF text extraction, AI processing, and RAG are not connected.</p>
         <button onClick={() => onToast("Your preferences are saved in this browser.")} className="mt-3 text-xs font-bold text-violet-700 hover:underline">Confirm saved preferences</button>
       </section>
     </div>
