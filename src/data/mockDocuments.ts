@@ -11,6 +11,7 @@ export interface StudyDocument {
   status: DocumentStatus;
   deletionStatus?: "active" | "pending";
   storageAvailable?: boolean;
+  mimeType?: string;
   pages: number;
   category: string;
   excerpt: string;

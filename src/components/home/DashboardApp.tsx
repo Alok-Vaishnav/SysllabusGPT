@@ -37,7 +37,7 @@ type SavedAnswer = { id: string; question: string; answer: string; sources: Sour
 type Preferences = { theme: "light" | "soft"; notifications: boolean; compactCards: boolean; showCitations: boolean };
 type PersistedState = { conversations: Conversation[]; savedAnswers: SavedAnswer[]; recentSearches: string[]; preferences: Preferences; selectedDocumentIds: string[] };
 type UploadItem = { id: string; file: File; progress: number; status: "queued" | "uploading" | "uploaded" | "failed"; error?: string; validationError?: string };
-type PdfPreviewState = { documentId: string; fileName: string; url: string | null; error: string | null };
+type PdfPreviewState = { documentId: string; fileName: string; mimeType: string; url: string | null; error: string | null };
 
 const STORAGE_KEY = "syllabusgpt-workspace-v1";
 const navigation: { id: PageId; label: string; icon: LucideIcon; section?: string }[] = [
@@ -201,6 +201,7 @@ function toStudyDocument(document: ApiDocument): StudyDocument {
     status: document.status === "uploaded" ? "Uploaded" : "Failed",
     deletionStatus: document.deletionStatus,
     storageAvailable: document.storageAvailable,
+    mimeType: document.mimeType,
     pages: 0,
     category,
     excerpt: "",
@@ -434,13 +435,13 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
         const validMimeTypes = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
         const hasValidMime = !file.type || validMimeTypes.includes(file.type);
         const validationError = !isPdf && !isImage
-          ? "Choose a PDF or image file (PNG, JPG, JPEG, WEBP)."
+          ? "Unsupported format. Choose PDF, PNG, JPG, JPEG, or WEBP. GIF and other formats are not supported."
           : !hasValidMime
-            ? "Invalid file type."
+            ? "This file does not match a supported format. Choose PDF, PNG, JPG, JPEG, or WEBP."
             : file.size === 0
               ? "This file is empty."
             : uploadMaxFileSize > 0 && file.size > uploadMaxFileSize
-              ? `File exceeds the ${prettyStorageSize(uploadMaxFileSize)} upload limit.`
+              ? `File is too large. Upload a PDF or image ${prettyStorageSize(uploadMaxFileSize)} or smaller.`
               : undefined;
         return {
           id: makeId("upload"),
@@ -454,7 +455,15 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
       choosePage("documents");
       const invalidCount = incoming.filter((item) => item.validationError).length;
       if (invalidCount) {
-        showToast(`${invalidCount} selected file${invalidCount === 1 ? " needs" : "s need"} attention before upload.`);
+        const oversizedCount = incoming.filter((item) => item.validationError?.includes("too large")).length;
+        const unsupportedCount = incoming.filter((item) => /format|type/i.test(item.validationError ?? "")).length;
+        if (oversizedCount && uploadMaxFileSize > 0) {
+          showToast(`Upload PDF and image files ${prettyStorageSize(uploadMaxFileSize)} or smaller.`);
+        } else if (unsupportedCount) {
+          showToast("Unsupported format. Choose PDF, PNG, JPG, JPEG, or WEBP. GIF and other formats are not supported.");
+        } else {
+          showToast(`${invalidCount} selected file${invalidCount === 1 ? " needs" : "s need"} attention before upload.`);
+        }
       }
     });
   };
@@ -484,6 +493,7 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
         showToast("Your session expired. Sign in again to upload files.");
         return;
       }
+      let sizeLimitHit = false;
       const outcomes = await Promise.all(pending.map(async (item) => {
         setUploadQueue((current) => current.map((entry) => entry.id === item.id
           ? { ...entry, status: "uploading", progress: 0, error: undefined }
@@ -498,7 +508,11 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
             : entry));
           return true;
         } catch (error) {
-          const message = error instanceof Error ? error.message : "The PDF upload failed.";
+          const errorMessage = error instanceof Error ? error.message : "The file upload failed.";
+          sizeLimitHit ||= /too large|exceeds.*limit/i.test(errorMessage);
+          const message = /too large|exceeds.*limit/i.test(errorMessage)
+            ? `File is too large. Upload a PDF or image ${uploadMaxFileSize > 0 ? `${prettyStorageSize(uploadMaxFileSize)} or smaller` : "within the server's size limit"}.`
+            : errorMessage;
           setUploadQueue((current) => current.map((entry) => entry.id === item.id
             ? { ...entry, status: "failed", error: message }
             : entry));
@@ -516,8 +530,10 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
       }
       const failed = outcomes.length - succeeded;
       showToast(failed
-        ? `${succeeded} uploaded; ${failed} failed. Review each file for details.`
-        : `${succeeded} PDF${succeeded === 1 ? "" : "s"} uploaded successfully.`);
+        ? sizeLimitHit
+          ? `Upload PDF and image files ${uploadMaxFileSize > 0 ? `${prettyStorageSize(uploadMaxFileSize)} or smaller` : "within the server's size limit"}.`
+          : `${succeeded} uploaded; ${failed} failed. Review each file for details.`
+        : `${succeeded} file${succeeded === 1 ? "" : "s"} uploaded successfully.`);
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Could not start the PDF uploads.");
     } finally {
@@ -615,7 +631,7 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
 
   const openPreview = (doc: StudyDocument, pageNumber = 1, snippet = doc.excerpt) => setPreview({ documentName: doc.name, page: pageNumber, snippet, type: doc.type });
   const openPdfPreview = async (doc: StudyDocument) => {
-    setPdfPreview({ documentId: doc.id, fileName: doc.name, url: null, error: null });
+    setPdfPreview({ documentId: doc.id, fileName: doc.name, mimeType: doc.mimeType ?? "application/pdf", url: null, error: null });
     try {
       const token = await getToken();
       if (!token) throw new Error("Your session expired. Sign in again and retry.");
@@ -827,8 +843,8 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
 
     {toast && <div role="status" className="fixed bottom-5 left-1/2 z-[150] flex -translate-x-1/2 items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xl"><Check className="h-4 w-4 text-emerald-400" />{toast}</div>}
     {preview && <SourcePreviewModal previewItem={preview} onClose={() => setPreview(null)} onAskAbout={(name) => { setPreview(null); startChatWithQuestion(`Summarize the key exam topics from ${name}.`); }} />}
-    {pdfPreview && <PdfPreviewModal fileName={pdfPreview.fileName} url={pdfPreview.url} error={pdfPreview.error} onClose={() => setPdfPreview(null)} onDownload={() => { const doc = documents.find((item) => item.id === pdfPreview.documentId); if (doc) void downloadDocument(doc); }} />}
-    {deleteDoc && <AppModal title="Delete PDF" onClose={() => setDeleteDoc(null)} width="max-w-md"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-rose-600"><Trash2 className="h-5 w-5" /></span><h2 className="mt-4 font-display text-xl font-bold text-slate-900">Delete this PDF?</h2><p className="mt-2 text-sm leading-6 text-slate-500">“{deleteDoc.name}” will be deleted from your library and private storage. This cannot be undone.</p><div className="mt-6 flex justify-end gap-2"><AppButton onClick={() => setDeleteDoc(null)}>Cancel</AppButton><AppButton onClick={() => void removeDocument()} variant="danger">Delete PDF</AppButton></div></AppModal>}
+    {pdfPreview && <PdfPreviewModal fileName={pdfPreview.fileName} mimeType={pdfPreview.mimeType} url={pdfPreview.url} error={pdfPreview.error} onClose={() => setPdfPreview(null)} onDownload={() => { const doc = documents.find((item) => item.id === pdfPreview.documentId); if (doc) void downloadDocument(doc); }} />}
+    {deleteDoc && <AppModal title={deleteDoc.type === "Image" ? "Delete image" : "Delete PDF"} onClose={() => setDeleteDoc(null)} width="max-w-md"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-rose-600"><Trash2 className="h-5 w-5" /></span><h2 className="mt-4 font-display text-xl font-bold text-slate-900">Delete this {deleteDoc.type === "Image" ? "image" : "PDF"}?</h2><p className="mt-2 text-sm leading-6 text-slate-500">“{deleteDoc.name}” will be deleted from your library and private storage. This cannot be undone.</p><div className="mt-6 flex justify-end gap-2"><AppButton onClick={() => setDeleteDoc(null)}>Cancel</AppButton><AppButton onClick={() => void removeDocument()} variant="danger">Delete {deleteDoc.type === "Image" ? "image" : "PDF"}</AppButton></div></AppModal>}
     {loginPromptOpen && <AppModal title="Sign in to continue" onClose={() => setLoginPromptOpen(false)} width="max-w-md"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600"><LockKeyhole className="h-5 w-5" /></span><h2 className="mt-4 font-display text-xl font-bold text-slate-900">Sign in to continue studying</h2><p className="mt-2 text-sm leading-6 text-slate-500">Explore the sample workspace freely. Create an account to upload files, ask study questions, and save your work.</p><div className="mt-6 grid grid-cols-2 gap-3"><Link href="/login" className="flex items-center justify-center rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Sign in</Link><Link href="/login?mode=register" className="flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700">Create account</Link></div></AppModal>}
     {!isAuthenticated && <div className="fixed bottom-4 right-4 z-30 hidden rounded-xl border border-indigo-100 bg-white/95 px-3 py-2 text-[13px] font-semibold text-slate-500 shadow-sm sm:block">Preview mode <span className="mx-1 text-slate-300">·</span><Link href="/login" className="text-indigo-600 hover:text-indigo-800">Sign in</Link></div>}
   </div>;
@@ -977,16 +993,16 @@ function DocumentsPage({ documents, allDocuments, storageUsage, query, onQuery, 
   const pendingUploads = uploads.filter((item) => item.status === "queued" || (item.status === "failed" && !item.validationError)).length;
   const hasDocuments = allDocuments.length > 0;
 
-  return <div className="animate-fade-slide"><PageHeading eyebrow="YOUR LIBRARY" title="My Documents" subtitle="Manage all your study materials in one place." action={<AppButton variant="primary" onClick={onUpload}><Plus className="h-4 w-4" /> Upload PDFs</AppButton>} />
+  return <div className="animate-fade-slide"><PageHeading eyebrow="YOUR LIBRARY" title="My Documents" subtitle="Manage all your study materials in one place." action={<AppButton variant="primary" onClick={onUpload}><Plus className="h-4 w-4" /> Upload files</AppButton>} />
     <section className="mb-5 rounded-2xl border border-violet-100 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div><p className="text-xs font-bold tracking-wide text-violet-700 uppercase">My Storage</p><p className="mt-1 text-xs text-slate-500">Based on your saved document records</p></div>
-        <div className="flex gap-6"><div><p className="text-[11px] font-semibold text-slate-400">PDFs</p><p className="mt-1 text-lg font-bold text-slate-800">{storageUsage.totalDocuments}</p></div><div><p className="text-[11px] font-semibold text-slate-400">Storage used</p><p className="mt-1 text-lg font-bold text-slate-800">{prettyStorageSize(storageUsage.totalStorageBytes)}</p></div></div>
+        <div className="flex gap-6"><div><p className="text-[11px] font-semibold text-slate-400">Files</p><p className="mt-1 text-lg font-bold text-slate-800">{storageUsage.totalDocuments}</p></div><div><p className="text-[11px] font-semibold text-slate-400">Storage used</p><p className="mt-1 text-lg font-bold text-slate-800">{prettyStorageSize(storageUsage.totalStorageBytes)}</p></div></div>
       </div>
       <p className="mt-3 border-t border-slate-100 pt-3 text-[11px] text-slate-400">This is the total file size recorded for your documents; it is not a live Cloudflare account usage report.</p>
     </section>
     <div onDrop={onDrop} onDragOver={onDragOver} onDragLeave={onDragLeave} className={`mb-5 flex flex-col items-center justify-center rounded-2xl border border-dashed px-5 py-6 text-center transition sm:flex-row sm:gap-5 sm:text-left ${dragging ? "border-blue-400 bg-blue-50" : "border-slate-300 bg-slate-50"}`}>
-      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-slate-600 shadow-sm"><CloudUpload className="h-6 w-6" /></span><div className="mt-3 sm:mt-0 sm:flex-1"><p className="text-sm font-bold text-slate-800">Drop your PDFs and images here</p><p className="mt-1 text-xs text-slate-500">{maxFileSizeBytes > 0 ? `PDF, PNG, JPG, WEBP · Up to ${prettyStorageSize(maxFileSizeBytes)} per file.` : "PDF, PNG, JPG, WEBP · The upload limit will be checked by the server."}</p>{uploadLimitError && <p role="status" className="mt-1 text-xs text-amber-700">{uploadLimitError}</p>}</div><AppButton onClick={onUpload} className="mt-3 sm:mt-0"><FolderOpen className="h-4 w-4" /> Browse files</AppButton>
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-slate-600 shadow-sm"><CloudUpload className="h-6 w-6" /></span><div className="mt-3 sm:mt-0 sm:flex-1"><p className="text-sm font-bold text-slate-800">Drop your PDFs and images here</p><p className="mt-1 text-xs text-slate-500">{maxFileSizeBytes > 0 ? `PDF, PNG, JPG/JPEG, WEBP · Up to ${prettyStorageSize(maxFileSizeBytes)} per file. GIF and other formats are not supported.` : "PDF, PNG, JPG/JPEG, WEBP · The upload limit will be checked by the server. GIF and other formats are not supported."}</p>{uploadLimitError && <p role="status" className="mt-1 text-xs text-amber-700">{uploadLimitError}</p>}</div><AppButton onClick={onUpload} className="mt-3 sm:mt-0"><FolderOpen className="h-4 w-4" /> Browse files</AppButton>
     </div>
     {uploads.length > 0 && <section className="mb-5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm" aria-label="Selected uploads">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-bold text-slate-800">Selected files</h2><p className="mt-0.5 text-xs text-slate-400">Review the files before uploading.</p></div><button type="button" onClick={onStartUploads} disabled={pendingUploads === 0 || uploads.some((item) => item.status === "uploading")} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><Upload className="h-3.5 w-3.5" /> Upload {pendingUploads} file{pendingUploads === 1 ? "" : "s"}</button></div>
@@ -1003,14 +1019,14 @@ function DocumentsPage({ documents, allDocuments, storageUsage, query, onQuery, 
     {error ? <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-8 text-center"><CircleAlert className="mx-auto h-6 w-6 text-rose-500" /><h3 className="mt-3 text-sm font-bold text-rose-800">Could not load your documents</h3><p className="mt-1 text-xs text-rose-700">{error}</p><AppButton onClick={onRetry} className="mt-4"><RotateCcw className="h-3.5 w-3.5" /> Retry</AppButton></div>
       : loading ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Loading documents">{[0, 1, 2].map((item) => <div key={item} className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white" />)}</div>
         : documents.length ? <div className={view === "grid" ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-3" : "space-y-3"}>{documents.map((doc) => <DocumentTile key={doc.id} doc={doc} list={view === "list"} compact={compact} onPreview={() => onPreview(doc)} onDownload={() => onDownload(doc)} onDelete={() => onDelete(doc)} />)}</div>
-          : <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-50 text-slate-400"><FileSearch className="h-6 w-6" /></span><h3 className="mt-4 font-display font-bold text-slate-800">{hasDocuments ? "No documents match that search" : "No PDFs uploaded yet"}</h3><p className="mt-1 text-xs text-slate-500">{hasDocuments ? "Try another filename or clear your filters." : "Upload a PDF to add it to your private document library."}</p>{hasDocuments ? <button onClick={onReset} className="mt-4 text-xs font-bold text-indigo-600 hover:underline">Clear filters</button> : <AppButton variant="primary" className="mt-4" onClick={onUpload}><Upload className="h-3.5 w-3.5" /> Upload a PDF</AppButton>}</div>}
+          : <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-50 text-slate-400"><FileSearch className="h-6 w-6" /></span><h3 className="mt-4 font-display font-bold text-slate-800">{hasDocuments ? "No documents match that search" : "No files uploaded yet"}</h3><p className="mt-1 text-xs text-slate-500">{hasDocuments ? "Try another filename or clear your filters." : "Upload a PDF or supported image to add it to your private document library."}</p>{hasDocuments ? <button onClick={onReset} className="mt-4 text-xs font-bold text-indigo-600 hover:underline">Clear filters</button> : <AppButton variant="primary" className="mt-4" onClick={onUpload}><Upload className="h-3.5 w-3.5" /> Upload files</AppButton>}</div>}
   </div>;
 }
 
 function DocumentTile({ doc, list, compact, onPreview, onDownload, onDelete }: { doc: StudyDocument; list: boolean; compact: boolean; onPreview: () => void; onDownload: () => void; onDelete: () => void }) {
   return <article className={`group rounded-2xl border border-slate-200/80 bg-white ${compact ? "p-3" : "p-4"} shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md ${list ? "flex flex-wrap items-center gap-4 sm:flex-nowrap" : ""}`}>
-    <div className="flex min-w-0 flex-1 items-start gap-3"><DocumentGlyph type="PDF" /><div className="min-w-0"><h3 className="truncate text-xs font-bold text-slate-800" title={doc.name}>{doc.name}</h3><p className="mt-1 truncate text-xs text-slate-400">PDF document · {friendlyDate(doc.uploadDate)}</p>{doc.storageAvailable === false && <p className="mt-1 text-[11px] font-semibold text-amber-700">Previous storage · migration needed</p>}</div></div>
-    <div className={`mt-4 flex items-center justify-between border-t border-slate-100 pt-3 ${list ? "mt-0 flex-1 border-0 pt-0 sm:justify-end sm:gap-4" : ""}`}><div className="flex items-center gap-3"><StatusPill status={doc.status} deletionPending={doc.deletionStatus === "pending"} /><span className="text-xs text-slate-400">{doc.size}</span></div><div className="flex gap-1"><IconAction label="Preview PDF" onClick={onPreview} disabled={doc.storageAvailable === false || doc.deletionStatus === "pending"}><FileSearch className="h-4 w-4" /></IconAction><IconAction label="Download PDF" onClick={onDownload} disabled={doc.storageAvailable === false || doc.deletionStatus === "pending"}><Download className="h-4 w-4" /></IconAction><IconAction label={doc.deletionStatus === "pending" ? "Retry delete" : "Delete PDF"} onClick={onDelete} danger disabled={doc.storageAvailable === false}><Trash2 className="h-4 w-4" /></IconAction></div></div>
+    <div className="flex min-w-0 flex-1 items-start gap-3"><DocumentGlyph type={doc.type} /><div className="min-w-0"><h3 className="truncate text-xs font-bold text-slate-800" title={doc.name}>{doc.name}</h3><p className="mt-1 truncate text-xs text-slate-400">{doc.type === "Image" ? "Image" : "PDF document"} · {friendlyDate(doc.uploadDate)}</p>{doc.storageAvailable === false && <p className="mt-1 text-[11px] font-semibold text-amber-700">Previous storage · migration needed</p>}</div></div>
+    <div className={`mt-4 flex items-center justify-between border-t border-slate-100 pt-3 ${list ? "mt-0 flex-1 border-0 pt-0 sm:justify-end sm:gap-4" : ""}`}><div className="flex items-center gap-3"><StatusPill status={doc.status} deletionPending={doc.deletionStatus === "pending"} /><span className="text-xs text-slate-400">{doc.size}</span></div><div className="flex gap-1"><IconAction label={`Preview ${doc.type === "Image" ? "image" : "PDF"}`} onClick={onPreview} disabled={doc.storageAvailable === false || doc.deletionStatus === "pending"}><FileSearch className="h-4 w-4" /></IconAction><IconAction label={`Download ${doc.type === "Image" ? "image" : "PDF"}`} onClick={onDownload} disabled={doc.storageAvailable === false || doc.deletionStatus === "pending"}><Download className="h-4 w-4" /></IconAction><IconAction label={doc.deletionStatus === "pending" ? "Retry delete" : `Delete ${doc.type === "Image" ? "image" : "PDF"}`} onClick={onDelete} danger disabled={doc.storageAvailable === false}><Trash2 className="h-4 w-4" /></IconAction></div></div>
   </article>;
 }
 

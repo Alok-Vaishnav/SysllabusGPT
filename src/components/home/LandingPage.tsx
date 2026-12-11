@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
-  ArrowRight, Bookmark, BookOpenCheck, Check, FileText,
-  GraduationCap, MessageSquareText, Search, ShieldCheck, Sparkles, Upload, Clock3, Link2,
+  ArrowRight, Bookmark, Check, FileText,
+  GraduationCap, MessageSquareText, Search, Sparkles, Upload, Clock3, Link2,
   History, Settings2, UserRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -60,28 +60,16 @@ export default function LandingPage() {
     <main>
       <section id="home" className="relative scroll-mt-24 overflow-hidden bg-dot-grid">
         <div aria-hidden="true" className="pointer-events-none absolute -top-48 left-[55%] h-[520px] w-[760px] -translate-x-1/2 rounded-full bg-gradient-to-br from-slate-100/60 via-slate-50/50 to-gray-100/40 blur-3xl" />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 pb-20 pt-16 sm:px-6 sm:pb-24 sm:pt-20 lg:grid-cols-[1fr_.95fr] lg:gap-16 lg:px-8 lg:py-24">
-          <div className="max-w-2xl">
+        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 pb-20 pt-16 sm:px-6 sm:pb-24 sm:pt-20 lg:grid-cols-1 lg:gap-16 lg:px-8 lg:py-24">
+          <div className="mx-auto max-w-3xl text-center">
             <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/85 px-3 py-1.5 text-[10px] font-bold text-slate-700 shadow-sm"><Sparkles className="h-3.5 w-3.5" /> A calmer way to study from your own materials</span>
             <h1 className="mt-6 font-display text-[42px] font-extrabold leading-[1.08] tracking-[-0.04em] text-slate-950 sm:text-5xl lg:text-[58px]">Your Study Materials.<br /><span className="text-slate-800">One Intelligent Study Space.</span></h1>
-            <p className="mt-5 max-w-xl text-sm leading-7 text-slate-600 sm:text-base">Bring your syllabus, notes and previous-year papers together. Explore your documents, understand difficult concepts and make studying easier with your personal AI study assistant.</p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <p className="mx-auto mt-5 max-w-2xl text-sm leading-7 text-slate-600 sm:text-base">Bring your syllabus, notes and previous-year papers together. Explore your documents, understand difficult concepts and make studying easier with your personal AI study assistant.</p>
+            <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
               <Link href="/login" className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-800 px-5 py-3.5 text-sm font-bold text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-slate-900">Sign in to try it <ArrowRight className="h-4 w-4" /></Link>
               <a href="#features" className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3.5 text-sm font-bold text-slate-700 transition hover:border-slate-300 hover:text-slate-900">Explore features</a>
             </div>
-            <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-[10px] font-semibold text-slate-500"><span className="inline-flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-500" />Browse before signing in</span><span className="inline-flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-500" />PDF · DOCX · TXT</span><span className="inline-flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-500" />Sources you can inspect</span></div>
-          </div>
-
-          <div id="preview" className="relative mx-auto w-full max-w-[560px] scroll-mt-28">
-            <div aria-hidden="true" className="absolute -inset-4 rounded-[32px] bg-gradient-to-br from-slate-200/30 to-gray-200/25 blur-2xl" />
-            <div className="relative rounded-[26px] border border-slate-200/90 bg-white p-4 shadow-[0_24px_80px_-30px_rgba(100,116,139,.15)] sm:p-5">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-4"><div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600"><BookOpenCheck className="h-4.5 w-4.5" /></span><div><p className="text-xs font-bold text-slate-800">Your study workspace</p><p className="mt-0.5 text-[10px] text-slate-400">Documents and questions together</p></div></div><span className="rounded-full bg-amber-50 px-2.5 py-1 text-[9px] font-bold text-amber-700">SAMPLE PREVIEW</span></div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-[.82fr_1.18fr]">
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3.5"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-slate-600 shadow-sm"><Upload className="h-4 w-4" /></span><p className="mt-3 text-[11px] font-bold text-slate-800">Study library</p><p className="mt-1 text-[9px] leading-4 text-slate-500">Drop your notes and syllabus here.</p><div className="mt-3 space-y-2">{[["Computer Networks.pdf", "PDF"], ["DBMS Notes.pdf", "PDF"], ["Semester Syllabus.txt", "TXT"]].map(([name, type]) => <div key={name} className="flex min-w-0 items-center gap-2 rounded-lg border border-white bg-white/90 px-2 py-2"><FileText className="h-3.5 w-3.5 shrink-0 text-slate-500" /><span className="min-w-0 flex-1 truncate text-[8px] font-semibold text-slate-600">{name}</span><span className="text-[7px] font-bold text-slate-400">{type}</span></div>)}</div></div>
-                <div className="flex min-h-[250px] flex-col rounded-2xl border border-slate-200 bg-[#fcfcff] p-3.5"><div className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800 text-white"><Sparkles className="h-3.5 w-3.5" /></span><div><p className="text-[10px] font-bold text-slate-800">Ask about your files</p><p className="text-[8px] text-slate-400">Sample study chat</p></div></div><div className="mt-4 self-end rounded-xl rounded-tr-sm bg-slate-800 px-3 py-2 text-[9px] font-medium text-white">Explain normalization in simple terms.</div><div className="mt-3 rounded-xl border border-slate-200 bg-white p-3 text-[9px] leading-5 text-slate-600 shadow-sm"><p><span className="font-bold text-slate-800">Normalization</span> organizes database tables to reduce repeated data and prevent update problems.</p><div className="mt-2 flex flex-wrap gap-1.5"><span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-1 text-[7px] font-semibold text-slate-700"><FileText className="h-2.5 w-2.5" />DBMS Notes · p.21</span><span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-1 text-[7px] font-semibold text-slate-700"><FileText className="h-2.5 w-2.5" />Past Paper · p.7</span></div></div><div className="mt-auto flex items-center gap-2 pt-3"><div className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[8px] text-slate-400">Ask another question…</div><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-800 text-white"><ArrowRight className="h-3.5 w-3.5" /></span></div></div>
-              </div>
-              <div className="mt-3 flex items-center justify-between rounded-xl border border-slate-100 bg-white px-3 py-2.5"><span className="flex items-center gap-2 text-[9px] font-semibold text-slate-600"><ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />Every preview citation opens its source</span><span className="text-[8px] font-bold text-slate-400">DEMO DATA</span></div>
-            </div>
+            <div className="mt-7 flex flex-wrap justify-center gap-x-5 gap-y-2 text-[10px] font-semibold text-slate-500"><span className="inline-flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-500" />Browse before signing in</span><span className="inline-flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-500" />PDF · DOCX · TXT</span><span className="inline-flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-500" />Sources you can inspect</span></div>
           </div>
         </div>
       </section>

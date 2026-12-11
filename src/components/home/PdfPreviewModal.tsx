@@ -1,9 +1,11 @@
 "use client";
 
 import { Download, ExternalLink, LoaderCircle, X } from "lucide-react";
+import Image from "next/image";
 
 interface PdfPreviewModalProps {
   fileName: string;
+  mimeType?: string;
   url: string | null;
   error: string | null;
   onClose: () => void;
@@ -12,11 +14,13 @@ interface PdfPreviewModalProps {
 
 export default function PdfPreviewModal({
   fileName,
+  mimeType = "application/pdf",
   url,
   error,
   onClose,
   onDownload,
 }: PdfPreviewModalProps) {
+  const isImage = mimeType.startsWith("image/");
   return (
     <div
       className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-6"
@@ -32,7 +36,7 @@ export default function PdfPreviewModal({
         <header className="flex items-center gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-sm font-bold text-slate-800">{fileName}</h2>
-            <p className="mt-0.5 text-xs text-slate-400">Private PDF preview</p>
+            <p className="mt-0.5 text-xs text-slate-400">Private {isImage ? "image" : "PDF"} preview</p>
           </div>
           {url && (
             <>
@@ -59,17 +63,23 @@ export default function PdfPreviewModal({
             type="button"
             onClick={onClose}
             className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-            aria-label="Close PDF preview"
+            aria-label={`Close ${isImage ? "image" : "PDF"} preview`}
           >
             <X className="h-4 w-4" />
           </button>
         </header>
         {url ? (
-          <iframe
-            title={`PDF preview: ${fileName}`}
-            src={url}
-            className="min-h-0 flex-1 bg-slate-100"
-          />
+          isImage ? (
+            <div className="relative grid min-h-0 flex-1 place-items-center overflow-auto bg-slate-100 p-4">
+              <Image src={url} alt={fileName} fill unoptimized sizes="100vw" className="object-contain" />
+            </div>
+          ) : (
+            <iframe
+              title={`PDF preview: ${fileName}`}
+              src={url}
+              className="min-h-0 flex-1 bg-slate-100"
+            />
+          )
         ) : error ? (
           <div className="grid flex-1 place-items-center p-8 text-center">
             <p className="max-w-md text-sm text-rose-600">{error}</p>

@@ -129,13 +129,13 @@ export async function uploadPdf(
         return;
       }
       if (request.status < 200 || request.status >= 300 || !payload?.success) {
-        reject(new Error(getErrorMessage(payload, "The PDF upload failed.")));
+        reject(new Error(getErrorMessage(payload, "The file upload failed.")));
         return;
       }
 
       const result = payload.results?.[0];
       if (!result?.success || !result.document) {
-        reject(new Error(result?.error ?? payload.message ?? "The PDF upload failed."));
+        reject(new Error(result?.error ?? payload.message ?? "The file upload failed."));
         return;
       }
       resolve(result.document);
