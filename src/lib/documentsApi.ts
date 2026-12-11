@@ -5,6 +5,7 @@ export interface ApiDocument {
   fileSize: number;
   mimeType: string;
   status: "uploaded" | "failed";
+  deletionStatus?: "active" | "pending";
   storageAvailable?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -51,10 +52,17 @@ async function requestJson<T>(path: string, token: string, init?: RequestInit): 
     },
   });
   const payload = (await response.json().catch(() => null)) as ApiResponse | null;
+  console.log(`API ${path} - Status: ${response.status}`, payload);
   if (response.status === 401) {
     throw new Error("Your session expired. Sign in again and retry.");
   }
-  if (!response.ok || !payload?.success) {
+  if (response.status === 403) {
+    throw new Error("You don't have permission to access this resource.");
+  }
+  if (!response.ok) {
+    throw new Error(`Server returned ${response.status}: ${getErrorMessage(payload, "Unknown error")}`);
+  }
+  if (!payload?.success) {
     throw new Error(getErrorMessage(payload, "The document request failed."));
   }
   return payload as T;

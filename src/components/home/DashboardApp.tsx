@@ -7,7 +7,7 @@ import {
   ArrowDownAZ, ArrowRight, Bell, BookOpenCheck, CircleAlert,
   Bookmark, Check, ChevronDown, ChevronRight, Clock3, CloudUpload,
   Download, FileCode2, FileSearch, FileSpreadsheet, FileText, FolderOpen,
-  GraduationCap, Grid2X2, History, List, LockKeyhole, LogOut, Menu,
+  GraduationCap, Grid2X2, History, Image, List, LockKeyhole, LogOut, Menu,
   MessageSquare, MessageSquareText, PanelLeftClose, PanelLeftOpen, UserRound,
   Pencil, Plus, RotateCcw, Search, Send, Settings2, Sparkles, Star, Trash2, Upload,
   X, type LucideIcon,
@@ -187,17 +187,22 @@ function prettyStorageSize(size: number) {
 }
 
 function toStudyDocument(document: ApiDocument): StudyDocument {
+  const isPdf = document.mimeType === "application/pdf";
+  const isImage = document.mimeType?.startsWith("image/");
+  const type = isPdf ? "PDF" : isImage ? "Image" : "PDF";
+  const category = isPdf ? "PDF document" : isImage ? "Image" : "Document";
   return {
     id: document.id,
     name: document.fileName,
-    type: "PDF",
+    type,
     size: prettySize(document.fileSize),
     fileSize: document.fileSize,
     uploadDate: document.createdAt,
     status: document.status === "uploaded" ? "Uploaded" : "Failed",
+    deletionStatus: document.deletionStatus,
     storageAvailable: document.storageAvailable,
     pages: 0,
-    category: "PDF document",
+    category,
     excerpt: "",
   };
 }
@@ -235,8 +240,8 @@ function AppModal({ title, children, onClose, width = "max-w-lg" }: { title: str
 }
 
 function DocumentGlyph({ type, className = "h-5 w-5" }: { type: DocumentType; className?: string }) {
-  const Icon = type === "PDF" ? FileText : type === "DOCX" ? FileSpreadsheet : FileCode2;
-  const color = type === "PDF" ? "bg-rose-50 text-rose-600" : type === "DOCX" ? "bg-blue-50 text-blue-600" : "bg-violet-50 text-violet-600";
+  const Icon = type === "PDF" ? FileText : type === "DOCX" ? FileSpreadsheet : type === "Image" ? Image : FileCode2;
+  const color = type === "PDF" ? "bg-rose-50 text-rose-600" : type === "DOCX" ? "bg-blue-50 text-blue-600" : type === "Image" ? "bg-slate-100 text-slate-600" : "bg-slate-100 text-slate-600";
   return <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${color}`}><Icon className={className} /></span>;
 }
 
@@ -359,6 +364,7 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
     setDocumentError("");
     void refreshDocuments()
       .catch((error: unknown) => {
+        console.error("Failed to load documents:", error);
         if (active) setDocumentError(error instanceof Error ? error.message : "Could not load your documents.");
       })
       .finally(() => {
@@ -419,12 +425,20 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
     if (!files.length) return;
     requireAuth(() => {
       const incoming = files.map((file): UploadItem => {
-        const isPdf = file.name.toLowerCase().endsWith(".pdf");
-        const hasPdfMime = !file.type || file.type === "application/pdf";
-        const validationError = !isPdf || !hasPdfMime
-          ? "Choose a PDF file."
-          : file.size === 0
-            ? "This file is empty."
+        const lowerName = file.name.toLowerCase();
+        const isPdf = lowerName.endsWith(".pdf");
+        const isPng = lowerName.endsWith(".png");
+        const isJpg = lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg");
+        const isWebp = lowerName.endsWith(".webp");
+        const isImage = isPng || isJpg || isWebp;
+        const validMimeTypes = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
+        const hasValidMime = !file.type || validMimeTypes.includes(file.type);
+        const validationError = !isPdf && !isImage
+          ? "Choose a PDF or image file (PNG, JPG, JPEG, WEBP)."
+          : !hasValidMime
+            ? "Invalid file type."
+            : file.size === 0
+              ? "This file is empty."
             : uploadMaxFileSize > 0 && file.size > uploadMaxFileSize
               ? `File exceeds the ${prettyStorageSize(uploadMaxFileSize)} upload limit.`
               : undefined;
@@ -674,6 +688,11 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
       setDeleteDoc(null);
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Could not delete this PDF.");
+      try {
+        await refreshDocuments();
+      } catch (refreshError) {
+        setDocumentError(refreshError instanceof Error ? refreshError.message : "Could not refresh document deletion status.");
+      }
     }
   };
 
@@ -733,8 +752,8 @@ export default function DashboardApp({ user, isAuthenticated }: { user: Workspac
     </div>
   </aside>;
 
-  return <div className="min-h-screen bg-[#F8F7FF] text-[#17152D]" data-theme={preferences.theme}>
-    <input ref={fileInput} type="file" accept=".pdf,application/pdf" multiple className="hidden" onChange={(event) => { if (event.target.files) handleFiles(event.target.files); event.target.value = ""; }} />
+  return <div className="min-h-screen bg-[#fafbfc] text-[#1e293b]" data-theme={preferences.theme}>
+    <input ref={fileInput} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" multiple className="hidden" onChange={(event) => { if (event.target.files) handleFiles(event.target.files); event.target.value = ""; }} />
     <div className="flex min-h-screen">
       <div className="sticky top-0 hidden h-screen shrink-0 lg:block">{sideBar}</div>
       {mobileNavOpen && <div className="fixed inset-0 z-[80] bg-slate-950/30 lg:hidden" onClick={() => setMobileNavOpen(false)}><div className="h-full w-[280px] max-w-[85vw]" onClick={(event) => event.stopPropagation()}>{sideBar}</div></div>}
@@ -890,7 +909,10 @@ function StatCard({ icon: Icon, label, value, note, color, onClick }: { icon: Lu
   return <button onClick={onClick} className="group cursor-pointer rounded-2xl border border-slate-200/80 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md"><span className="flex items-center justify-between"><span className={`flex h-10 w-10 items-center justify-center rounded-xl ${palette[color]}`}><Icon className="h-[18px] w-[18px]" /></span><ArrowRight className="h-4 w-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-indigo-500" /></span><span className="mt-4 block text-[13px] font-semibold text-slate-500">{label}</span><span className="mt-1 block font-display text-2xl font-extrabold tracking-tight text-slate-900">{value}</span><span className="mt-1 block text-xs text-slate-400">{note}</span></button>;
 }
 
-function StatusPill({ status }: { status: string }) {
+function StatusPill({ status, deletionPending = false }: { status: string; deletionPending?: boolean }) {
+  if (deletionPending) {
+    return <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-700"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />Deletion pending</span>;
+  }
   const processed = status === "Processed" || status === "Ready";
   const uploaded = status === "Uploaded";
   const failed = status === "Failed";
@@ -916,8 +938,8 @@ function DocumentContextPanel({ documents, conversations, selectedDocumentIds, o
         <div className="mt-2 max-h-[250px] space-y-1 overflow-y-auto pr-1">
           {pdfDocuments.map((doc) => {
             const checked = selectedDocumentIds.includes(doc.id);
-            return <label key={doc.id} className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 transition ${checked ? "border-violet-200 bg-violet-50/60" : "border-transparent hover:border-slate-100 hover:bg-slate-50"}`}>
-              <input type="checkbox" checked={checked} onChange={() => onToggleDocument(doc.id)} className="mt-1 h-4 w-4 shrink-0 accent-violet-600" />
+            return <label key={doc.id} className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 transition ${checked ? "border-blue-200 bg-blue-50/60" : "border-transparent hover:border-slate-100 hover:bg-slate-50"}`}>
+              <input type="checkbox" checked={checked} onChange={() => onToggleDocument(doc.id)} className="mt-1 h-4 w-4 shrink-0 accent-blue-600" />
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600"><FileText className="h-4 w-4" /></span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[11px] font-semibold text-slate-700" title={doc.name}>{doc.name}</span>
@@ -963,10 +985,10 @@ function DocumentsPage({ documents, allDocuments, storageUsage, query, onQuery, 
       </div>
       <p className="mt-3 border-t border-slate-100 pt-3 text-[11px] text-slate-400">This is the total file size recorded for your documents; it is not a live Cloudflare account usage report.</p>
     </section>
-    <div onDrop={onDrop} onDragOver={onDragOver} onDragLeave={onDragLeave} className={`mb-5 flex flex-col items-center justify-center rounded-2xl border border-dashed px-5 py-6 text-center transition sm:flex-row sm:gap-5 sm:text-left ${dragging ? "border-violet-400 bg-violet-50" : "border-violet-200 bg-gradient-to-r from-violet-50/80 to-blue-50/70"}`}>
-      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-indigo-600 shadow-sm"><CloudUpload className="h-6 w-6" /></span><div className="mt-3 sm:mt-0 sm:flex-1"><p className="text-sm font-bold text-slate-800">Drop your PDF files here</p><p className="mt-1 text-xs text-slate-500">{maxFileSizeBytes > 0 ? `PDF only · Up to ${prettyStorageSize(maxFileSizeBytes)} per file.` : "PDF only · The upload limit will be checked by the server."}</p>{uploadLimitError && <p role="status" className="mt-1 text-xs text-amber-700">{uploadLimitError}</p>}</div><AppButton onClick={onUpload} className="mt-3 sm:mt-0"><FolderOpen className="h-4 w-4" /> Browse files</AppButton>
+    <div onDrop={onDrop} onDragOver={onDragOver} onDragLeave={onDragLeave} className={`mb-5 flex flex-col items-center justify-center rounded-2xl border border-dashed px-5 py-6 text-center transition sm:flex-row sm:gap-5 sm:text-left ${dragging ? "border-blue-400 bg-blue-50" : "border-slate-300 bg-slate-50"}`}>
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-slate-600 shadow-sm"><CloudUpload className="h-6 w-6" /></span><div className="mt-3 sm:mt-0 sm:flex-1"><p className="text-sm font-bold text-slate-800">Drop your PDFs and images here</p><p className="mt-1 text-xs text-slate-500">{maxFileSizeBytes > 0 ? `PDF, PNG, JPG, WEBP · Up to ${prettyStorageSize(maxFileSizeBytes)} per file.` : "PDF, PNG, JPG, WEBP · The upload limit will be checked by the server."}</p>{uploadLimitError && <p role="status" className="mt-1 text-xs text-amber-700">{uploadLimitError}</p>}</div><AppButton onClick={onUpload} className="mt-3 sm:mt-0"><FolderOpen className="h-4 w-4" /> Browse files</AppButton>
     </div>
-    {uploads.length > 0 && <section className="mb-5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm" aria-label="Selected PDF uploads">
+    {uploads.length > 0 && <section className="mb-5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm" aria-label="Selected uploads">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-bold text-slate-800">Selected files</h2><p className="mt-0.5 text-xs text-slate-400">Review the files before uploading.</p></div><button type="button" onClick={onStartUploads} disabled={pendingUploads === 0 || uploads.some((item) => item.status === "uploading")} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><Upload className="h-3.5 w-3.5" /> Upload {pendingUploads} file{pendingUploads === 1 ? "" : "s"}</button></div>
       <div className="space-y-2">{uploads.map((item) => <div key={item.id} className="rounded-xl border border-slate-100 px-3 py-2.5">
         <div className="flex items-center gap-3"><FileText className="h-4 w-4 shrink-0 text-rose-500" /><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-slate-700" title={item.file.name}>{item.file.name}</p><p className="mt-0.5 text-[11px] text-slate-400">{prettySize(item.file.size)} · {item.status === "queued" ? "Ready to upload" : item.status === "uploading" ? `Uploading ${item.progress}%` : item.status === "uploaded" ? "Uploaded" : "Upload failed"}</p></div><button type="button" onClick={() => onRemoveUpload(item.id)} disabled={item.status === "uploading"} className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40" aria-label={`Remove ${item.file.name}`}><X className="h-4 w-4" /></button></div>
@@ -976,7 +998,7 @@ function DocumentsPage({ documents, allDocuments, storageUsage, query, onQuery, 
     </section>}
     <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm md:flex-row md:items-center">
       <label className="relative flex-1"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search document filenames..." className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-4 text-xs outline-none focus:border-indigo-300 focus:bg-white" /></label>
-      <div className="flex flex-wrap items-center gap-2"><div className="flex items-center gap-1 rounded-xl bg-slate-50 p-1">{(["All", "PDF"] as const).map((type) => <button key={type} onClick={() => onType(type)} className={`cursor-pointer rounded-lg px-3 py-2 text-xs font-bold transition ${activeType === type ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>{type}</button>)}</div><label className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-semibold text-slate-500"><ArrowDownAZ className="h-3.5 w-3.5" /><select value={sort} onChange={(event) => onSort(event.target.value)} className="cursor-pointer bg-transparent outline-none"><option value="recent">Newest</option><option value="oldest">Oldest</option><option value="name">Name A–Z</option></select></label><div className="flex rounded-xl border border-slate-200 p-1"><button title="Grid view" onClick={() => onView("grid")} className={`rounded-lg p-1.5 ${view === "grid" ? "bg-indigo-50 text-indigo-700" : "text-slate-400"}`}><Grid2X2 className="h-4 w-4" /></button><button title="List view" onClick={() => onView("list")} className={`rounded-lg p-1.5 ${view === "list" ? "bg-indigo-50 text-indigo-700" : "text-slate-400"}`}><List className="h-4 w-4" /></button></div></div>
+      <div className="flex flex-wrap items-center gap-2"><div className="flex items-center gap-1 rounded-xl bg-slate-50 p-1">{(["All", "PDF", "Image"] as const).map((type) => <button key={type} onClick={() => onType(type)} className={`cursor-pointer rounded-lg px-3 py-2 text-xs font-bold transition ${activeType === type ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>{type}</button>)}</div><label className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-semibold text-slate-500"><ArrowDownAZ className="h-3.5 w-3.5" /><select value={sort} onChange={(event) => onSort(event.target.value)} className="cursor-pointer bg-transparent outline-none"><option value="recent">Newest</option><option value="oldest">Oldest</option><option value="name">Name A–Z</option></select></label><div className="flex rounded-xl border border-slate-200 p-1"><button title="Grid view" onClick={() => onView("grid")} className={`rounded-lg p-1.5 ${view === "grid" ? "bg-indigo-50 text-indigo-700" : "text-slate-400"}`}><Grid2X2 className="h-4 w-4" /></button><button title="List view" onClick={() => onView("list")} className={`rounded-lg p-1.5 ${view === "list" ? "bg-indigo-50 text-indigo-700" : "text-slate-400"}`}><List className="h-4 w-4" /></button></div></div>
     </div>
     {error ? <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-8 text-center"><CircleAlert className="mx-auto h-6 w-6 text-rose-500" /><h3 className="mt-3 text-sm font-bold text-rose-800">Could not load your documents</h3><p className="mt-1 text-xs text-rose-700">{error}</p><AppButton onClick={onRetry} className="mt-4"><RotateCcw className="h-3.5 w-3.5" /> Retry</AppButton></div>
       : loading ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Loading documents">{[0, 1, 2].map((item) => <div key={item} className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white" />)}</div>
@@ -986,9 +1008,9 @@ function DocumentsPage({ documents, allDocuments, storageUsage, query, onQuery, 
 }
 
 function DocumentTile({ doc, list, compact, onPreview, onDownload, onDelete }: { doc: StudyDocument; list: boolean; compact: boolean; onPreview: () => void; onDownload: () => void; onDelete: () => void }) {
-  return <article className={`group rounded-2xl border border-slate-200/80 bg-white ${compact ? "p-3" : "p-4"} shadow-sm transition hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-md ${list ? "flex flex-wrap items-center gap-4 sm:flex-nowrap" : ""}`}>
+  return <article className={`group rounded-2xl border border-slate-200/80 bg-white ${compact ? "p-3" : "p-4"} shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md ${list ? "flex flex-wrap items-center gap-4 sm:flex-nowrap" : ""}`}>
     <div className="flex min-w-0 flex-1 items-start gap-3"><DocumentGlyph type="PDF" /><div className="min-w-0"><h3 className="truncate text-xs font-bold text-slate-800" title={doc.name}>{doc.name}</h3><p className="mt-1 truncate text-xs text-slate-400">PDF document · {friendlyDate(doc.uploadDate)}</p>{doc.storageAvailable === false && <p className="mt-1 text-[11px] font-semibold text-amber-700">Previous storage · migration needed</p>}</div></div>
-    <div className={`mt-4 flex items-center justify-between border-t border-slate-100 pt-3 ${list ? "mt-0 flex-1 border-0 pt-0 sm:justify-end sm:gap-4" : ""}`}><div className="flex items-center gap-3"><StatusPill status={doc.status} /><span className="text-xs text-slate-400">{doc.size}</span></div><div className="flex gap-1"><IconAction label="Preview PDF" onClick={onPreview} disabled={doc.storageAvailable === false}><FileSearch className="h-4 w-4" /></IconAction><IconAction label="Download PDF" onClick={onDownload} disabled={doc.storageAvailable === false}><Download className="h-4 w-4" /></IconAction><IconAction label="Delete PDF" onClick={onDelete} danger disabled={doc.storageAvailable === false}><Trash2 className="h-4 w-4" /></IconAction></div></div>
+    <div className={`mt-4 flex items-center justify-between border-t border-slate-100 pt-3 ${list ? "mt-0 flex-1 border-0 pt-0 sm:justify-end sm:gap-4" : ""}`}><div className="flex items-center gap-3"><StatusPill status={doc.status} deletionPending={doc.deletionStatus === "pending"} /><span className="text-xs text-slate-400">{doc.size}</span></div><div className="flex gap-1"><IconAction label="Preview PDF" onClick={onPreview} disabled={doc.storageAvailable === false || doc.deletionStatus === "pending"}><FileSearch className="h-4 w-4" /></IconAction><IconAction label="Download PDF" onClick={onDownload} disabled={doc.storageAvailable === false || doc.deletionStatus === "pending"}><Download className="h-4 w-4" /></IconAction><IconAction label={doc.deletionStatus === "pending" ? "Retry delete" : "Delete PDF"} onClick={onDelete} danger disabled={doc.storageAvailable === false}><Trash2 className="h-4 w-4" /></IconAction></div></div>
   </article>;
 }
 
@@ -1018,11 +1040,11 @@ function HistoryPage({ conversations, query, onQuery, onOpen, onNew, onDelete }:
     chats: filtered.filter((chat) => historyGroup(chat.updatedAt) === label),
   })).filter((group) => group.chats.length > 0);
   return <div className="animate-fade-slide"><PageHeading eyebrow="YOUR STUDY ACTIVITY" title="Chat history" subtitle="Revisit a topic, continue the conversation, or clear out old chats." action={<AppButton onClick={onNew} variant="primary"><Plus className="h-4 w-4" /> New conversation</AppButton>} />
-    <label className="relative mb-6 block max-w-xl"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search conversations..." aria-label="Search conversations" className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm outline-none transition focus:border-violet-300 focus:ring-4 focus:ring-violet-100" /></label>
+    <label className="relative mb-6 block max-w-xl"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search conversations..." aria-label="Search conversations" className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm outline-none transition focus:border-blue-300 focus:ring-4 focus:ring-blue-100" /></label>
     {filtered.length ? <div className="max-w-4xl space-y-7">{groups.map((group) => <section key={group.label}><h2 className="mb-3 text-xs font-bold tracking-[.14em] text-slate-400 uppercase">{group.label}</h2><div className="space-y-3">{group.chats.map((chat) => {
       const associatedDocs = [...new Set(chat.messages.flatMap((message) => message.sources.map((source) => source.documentName)))].slice(0, 3);
-      return <article key={chat.id} className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:border-violet-200 hover:shadow-md sm:flex-row sm:items-start">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600"><MessageSquare className="h-4 w-4" /></span>
+      return <article key={chat.id} className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md sm:flex-row sm:items-start">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600"><MessageSquare className="h-4 w-4" /></span>
         <button type="button" onClick={() => onOpen(chat.id)} className="min-w-0 flex-1 cursor-pointer text-left">
           <span className="block truncate text-sm font-bold text-slate-800">{chat.title}</span>
           <span className="mt-1 block truncate text-xs text-slate-500">{chat.messages.at(-1)?.content.replace(/\*\*/g, "") ?? "No messages yet"}</span>
@@ -1097,7 +1119,7 @@ function SettingsPage({ user, preferences, onChange, onToast, onSignOut, onEditP
       </section>
       <section className="rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50/80 to-white p-5 shadow-sm sm:p-6 lg:col-span-2">
         <h3 className="text-sm font-bold text-slate-800">Chat preferences & demo information</h3>
-        <p className="mt-2 text-sm leading-6 text-slate-500">PDF files are stored in private Azure Blob Storage; document records are stored in MongoDB. Conversations, selected PDFs, and preferences stay in this browser. PDF text extraction, AI processing, and RAG are not connected.</p>
+        <p className="mt-2 text-sm leading-6 text-slate-500">PDFs and images are stored in private Azure Blob Storage; document records are stored in MongoDB. Conversations, selected files, and preferences stay in this browser. PDF text extraction, AI processing, and RAG are not connected.</p>
         <button onClick={() => onToast("Your preferences are saved in this browser.")} className="mt-3 text-xs font-bold text-violet-700 hover:underline">Confirm saved preferences</button>
       </section>
     </div>

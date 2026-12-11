@@ -1,6 +1,7 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { AgentationDevtools } from "@/components/dev/AgentationDevtools";
 import "./globals.css";
 
 const inter = Inter({
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-screen bg-[#F8F7FF] text-[#17152D] selection:bg-violet-100 selection:text-violet-950">
         <ClerkProvider>
           {children}
+          {process.env.NODE_ENV === "development" ? <AgentationDevtools /> : null}
         </ClerkProvider>
       </body>
     </html>

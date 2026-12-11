@@ -1,4 +1,4 @@
-export type DocumentType = "PDF" | "DOCX" | "TXT";
+export type DocumentType = "PDF" | "DOCX" | "TXT" | "Image";
 export type DocumentStatus = "Uploaded" | "Processing" | "Processed" | "Failed";
 
 export interface StudyDocument {
@@ -9,6 +9,7 @@ export interface StudyDocument {
   fileSize: number;
   uploadDate: string;
   status: DocumentStatus;
+  deletionStatus?: "active" | "pending";
   storageAvailable?: boolean;
   pages: number;
   category: string;
